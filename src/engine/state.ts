@@ -6,6 +6,7 @@ import type {
   RoundState,
   Suit,
 } from './types';
+import type { GameModeType } from '../data/arcade';
 import {
   createSeededRng,
   dealCards,
@@ -19,6 +20,7 @@ import {
   isValidMove,
 } from './rules';
 import { chooseBotBid, chooseBotCard, chooseBotTrump } from './bot';
+import { chooseBotCardForMode } from './matchModes';
 
 export const PLAYER_ORDER: readonly PlayerId[] = ['south', 'west', 'north', 'east'];
 
@@ -96,7 +98,7 @@ function createRoundState(
 }
 
 /**
- * Yeni bir maç başlatır ve ilk eli dağıtır.
+- Yeni bir maç başlatır ve ilk eli dağıtır.
  */
 export function createMatch(
   targetScore = 51,
@@ -127,7 +129,7 @@ export function createMatch(
 }
 
 /**
- * İhale teklifi (0 = pas, 5..13 = ihale) işler.
+- İhale teklifi (0 = pas, 5..13 = ihale) işler.
  */
 export function submitBid(
   engine: EngineState,
@@ -234,7 +236,7 @@ export function submitBid(
 }
 
 /**
- * İhaleyi kazanan oyuncunun koz rengini seçmesini sağlar ve 1. ele geçer.
+- İhaleyi kazanan oyuncunun koz rengini seçmesini sağlar ve 1. ele geçer.
  */
 export function selectTrump(
   engine: EngineState,
@@ -279,7 +281,7 @@ export function selectTrump(
 }
 
 /**
- * Oyuncunun elinden bir kart oynar; el (4 kart) tamamlanırsa kazananı yazar ve turu/maçı kontrol eder.
+- Oyuncunun elinden bir kart oynar; el (4 kart) tamamlanırsa kazananı yazar ve turu/maçı kontrol eder.
  */
 export function playCard(
   engine: EngineState,
@@ -425,7 +427,7 @@ export function playCard(
 }
 
 /**
- * Tur sonu ekranından sonra bir sonraki tura geçer.
+- Tur sonu ekranından sonra bir sonraki tura geçer.
  */
 export function startNextRound(
   engine: EngineState,
@@ -459,11 +461,12 @@ export function startNextRound(
 }
 
 /**
- * Sıradaki oyuncu botsa tek bir bot hamlesi (ihale, koz seçimi veya kart atma) çalıştırır.
- * UI tarafında setTimeout ile çağırarak masada tempo yaratabilirsin.
+- Sıradaki oyuncu botsa tek bir bot hamlesi (ihale, koz seçimi veya kart atma) çalıştırır.
+- UI tarafında setTimeout ile çağırarak masada tempo yaratabilirsin.
  */
 export function stepBotTurn(
   engine: EngineState,
+  mode: GameModeType = 'single_auction',
   baseMinBid = 5,
   zeroTrickPenalty = false,
   rng: () => number = Math.random,
@@ -484,14 +487,23 @@ export function stepBotTurn(
   }
 
   if (game.phase === 'playing') {
-    const card = chooseBotCard(
+    const baseCard = chooseBotCard(
       game,
       actor,
       engine.playedCardsHistory,
       engine.trumpBroken,
       rng,
     );
-    return playCard(engine, actor.id, card.id, zeroTrickPenalty);
+    const chosenCard = chooseBotCardForMode(
+      mode,
+      game,
+      actor,
+      engine.playedCardsHistory,
+      engine.trumpBroken,
+      baseCard,
+      rng,
+    );
+    return playCard(engine, actor.id, chosenCard.id, zeroTrickPenalty);
   }
 
   return engine;

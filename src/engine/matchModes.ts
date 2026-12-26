@@ -1,5 +1,6 @@
 import type { GameModeType } from '../data/arcade';
-import type { Card, Player, PlayerId } from './types';
+import type { Card, GameState, Player, PlayerId } from './types';
+import { getValidCards } from './rules';
 import { createMatch, type EngineState } from './state';
 import { choosePairedBotCard } from './partnerBot';
 
@@ -47,17 +48,35 @@ export function getTeamScores(
   };
 }
 
-export function selectModeBotCard(
+export function chooseBotCardForMode(
   mode: GameModeType,
-  state: EngineState['game'],
+  state: GameState,
   player: Player,
   playedCardsHistory: readonly Card[],
   trumpBroken: boolean,
   defaultChoice: Card,
   rng: () => number = Math.random,
 ): Card {
-  if (mode !== 'paired_auction') {
+  if (mode !== 'paired_auction' || !state.round.trumpSuit) {
     return defaultChoice;
   }
-  return choosePairedBotCard(state, player, playedCardsHistory, trumpBroken, rng);
+
+  const candidate = choosePairedBotCard(
+    state,
+    player,
+    playedCardsHistory,
+    trumpBroken,
+    rng,
+  );
+
+  const validCards = getValidCards(
+    player.hand,
+    state.round.currentTrick,
+    state.round.trumpSuit,
+    trumpBroken,
+  );
+
+  return validCards.some((c) => c.id === candidate.id)
+    ? candidate
+    : defaultChoice;
 }

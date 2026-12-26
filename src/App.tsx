@@ -162,7 +162,9 @@ function App() {
     if (currentActor.isHuman) return;
 
     const timer = window.setTimeout(() => {
-      setEngine((prev) => stepBotTurn(prev));
+      const activeMode =
+        session.kind === 'arcade' ? 'single_auction' : session.config.mode;
+      setEngine((prev) => stepBotTurn(prev, activeMode));
     }, 550);
 
     return () => window.clearTimeout(timer);
@@ -174,6 +176,7 @@ function App() {
     round.trickNumber,
     round.currentTrick.length,
     round.bidHistory.length,
+    session,
   ]);
 
   const validCardIds = useMemo(() => {
