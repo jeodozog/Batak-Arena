@@ -12,6 +12,7 @@ import {
   type EngineState,
 } from './engine/state';
 import { createMatchForMode, getTeamScores } from './engine/matchModes';
+import { evaluateArcadeMission } from './engine/missions';
 import {
   clearMatchState,
   loadMatchState,
@@ -21,6 +22,8 @@ import {
   type PlayerStats,
 } from './engine/storage';
 import {
+  buyOrEquipBadge,
+  buyOrEquipTheme,
   loadArcadeProgress,
   loadUser,
   logoutUser,
@@ -30,16 +33,18 @@ import {
   type UserProfile,
 } from './engine/account';
 import type { ArcadeStage } from './data/arcade';
+import type { BadgeId, TableThemeId } from './data/rewards';
 import {
   ArcadeMapScreen,
   AuthScreen,
   LobbyScreen,
   QuickSetupScreen,
+  StarShopScreen,
   type QuickMatchConfig,
 } from './components/LobbyScreens';
 import './App.css';
 
-type Screen = 'auth' | 'lobby' | 'arcade_map' | 'quick_setup' | 'game';
+type Screen = 'auth' | 'lobby' | 'arcade_map' | 'quick_setup' | 'shop' | 'game';
 
 interface ActiveSession {
   kind: 'quick' | 'arcade';
@@ -70,6 +75,7 @@ function App() {
   const [progress, setProgress] = useState<ArcadeProgress>(() =>
     loadArcadeProgress(initialUser),
   );
+  const [shopFeedback, setShopFeedback] = useState('');
   const [session, setSession] = useState<ActiveSession>({
     kind: 'quick',
     config: {
@@ -94,6 +100,7 @@ function App() {
 
   const currentActor = players[round.turnId];
   const humanPlayer = players.south;
+  const themeClass = `theme-${progress.equippedTheme}`;
 
   useEffect(() => {
     if (user && !user.isGuest && screen === 'game') {
@@ -200,14 +207,30 @@ function App() {
     saveUser(profile);
     setUser(profile);
     setProgress(loadArcadeProgress(profile));
+    setShopFeedback('');
     setScreen('lobby');
   };
 
   const handleLogout = () => {
     logoutUser();
     setUser(null);
-    setProgress({ stages: {}, unlockedStageIndex: 0 });
+    setProgress(loadArcadeProgress(null));
+    setShopFeedback('');
     setScreen('auth');
+  };
+
+  const handleSelectTheme = (themeId: TableThemeId, cost: number) => {
+    if (!user) return;
+    const res = buyOrEquipTheme(user, themeId, cost);
+    setProgress(res.progress);
+    setShopFeedback(res.ok ? 'Masa teması güncellendi.' : (res.error ?? ''));
+  };
+
+  const handleSelectBadge = (badgeId: BadgeId, cost: number) => {
+    if (!user) return;
+    const res = buyOrEquipBadge(user, badgeId, cost);
+    setProgress(res.progress);
+    setShopFeedback(res.ok ? 'Profil rozeti güncellendi.' : (res.error ?? ''));
   };
 
   const handleStartQuickMatch = (config: QuickMatchConfig) => {
@@ -253,7 +276,7 @@ function App() {
           turnId: 'south',
         },
       },
-      statusMessage: `${stage.regionId}. Bölge • ${stage.title} — Koz: ${SUIT_META[stage.trumpSuit].label} (Hedef: ${stage.starTargets[0]} el)`,
+      statusMessage: `${stage.regionId}. Bölge • ${stage.title} — ${stage.missionLabel}`,
     });
     setScreen('game');
   };
@@ -295,7 +318,7 @@ function App() {
 
   if (screen === 'auth' || !user) {
     return (
-      <div className="batak-shell lobby-shell">
+      <div className={`batak-shell lobby-shell ${themeClass}`}>
         <AuthScreen onLogin={handleLogin} />
       </div>
     );
@@ -303,13 +326,32 @@ function App() {
 
   if (screen === 'lobby') {
     return (
-      <div className="batak-shell lobby-shell">
+      <div className={`batak-shell lobby-shell ${themeClass}`}>
         <LobbyScreen
           user={user}
           progress={progress}
           onOpenArcade={() => setScreen('arcade_map')}
           onOpenQuickSetup={() => setScreen('quick_setup')}
+          onOpenShop={() => {
+            setShopFeedback('');
+            setScreen('shop');
+          }}
           onLogout={handleLogout}
+        />
+      </div>
+    );
+  }
+
+  if (screen === 'shop') {
+    return (
+      <div className={`batak-shell lobby-shell ${themeClass}`}>
+        <StarShopScreen
+          user={user}
+          progress={progress}
+          onBack={() => setScreen('lobby')}
+          onSelectTheme={handleSelectTheme}
+          onSelectBadge={handleSelectBadge}
+          feedback={shopFeedback}
         />
       </div>
     );
@@ -317,7 +359,7 @@ function App() {
 
   if (screen === 'arcade_map') {
     return (
-      <div className="batak-shell lobby-shell">
+      <div className={`batak-shell lobby-shell ${themeClass}`}>
         <ArcadeMapScreen
           user={user}
           progress={progress}
@@ -330,7 +372,7 @@ function App() {
 
   if (screen === 'quick_setup') {
     return (
-      <div className="batak-shell lobby-shell">
+      <div className={`batak-shell lobby-shell ${themeClass}`}>
         <QuickSetupScreen
           onBack={() => setScreen('lobby')}
           onStartQuickMatch={handleStartQuickMatch}
@@ -348,7 +390,7 @@ function App() {
   });
 
   return (
-    <div className="batak-shell">
+    <div className={`batak-shell ${themeClass}`}>
       <header className="batak-header">
         <div>
           <div className="batak-meta">
@@ -505,6 +547,20 @@ function App() {
                       ? 'Maç Tamamlandı'
                       : `Tur ${round.roundNumber} Özeti`}
                 </strong>
+                {session.kind === 'arcade' && session.stage && (
+                  <div className="batak-deltas">
+                    <span>
+                      {
+                        evaluateArcadeMission(
+                          session.stage,
+                          humanPlayer.tricksWon,
+                          humanPlayer.score,
+                          trumpBroken,
+                        ).summary
+                      }
+                    </span>
+                  </div>
+                )}
                 {lastRoundDeltas && (
                   <div className="batak-deltas">
                     {PLAYER_ORDER.map((id) => {

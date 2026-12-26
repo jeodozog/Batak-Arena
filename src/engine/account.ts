@@ -1,3 +1,5 @@
+import type { BadgeId, TableThemeId } from '../data/rewards';
+
 export interface UserProfile {
   username: string;
   isGuest: boolean;
@@ -19,11 +21,26 @@ export interface LeaderboardEntry {
 export interface ArcadeProgress {
   stages: Record<string, StageRecord>; // stageId -> kayıt
   unlockedStageIndex: number; // 0'dan başlar
+  spentStars: number;
+  unlockedThemes: TableThemeId[];
+  unlockedBadges: BadgeId[];
+  equippedTheme: TableThemeId;
+  equippedBadge: BadgeId;
 }
 
 const USER_KEY = 'batak_arena_user_v1';
 const PROGRESS_KEY = 'batak_arena_arcade_progress_v1';
 const LEADERBOARD_KEY = 'batak_arena_leaderboard_v1';
+
+const DEFAULT_PROGRESS: ArcadeProgress = {
+  stages: {},
+  unlockedStageIndex: 0,
+  spentStars: 0,
+  unlockedThemes: ['emerald'],
+  unlockedBadges: ['none'],
+  equippedTheme: 'emerald',
+  equippedBadge: 'none',
+};
 
 export function saveUser(user: UserProfile): void {
   try {
@@ -57,16 +74,59 @@ export function logoutUser(): void {
   }
 }
 
+function normalizeProgress(rawObj: Partial<ArcadeProgress> | null): ArcadeProgress {
+  if (!rawObj) return { ...DEFAULT_PROGRESS };
+  const unlockedThemes: TableThemeId[] = Array.from(
+    new Set(['emerald', ...(rawObj.unlockedThemes ?? [])]),
+  );
+  const unlockedBadges: BadgeId[] = Array.from(
+    new Set(['none', ...(rawObj.unlockedBadges ?? [])]),
+  );
+  return {
+    stages: rawObj.stages ?? {},
+    unlockedStageIndex: rawObj.unlockedStageIndex ?? 0,
+    spentStars: rawObj.spentStars ?? 0,
+    unlockedThemes,
+    unlockedBadges,
+    equippedTheme: unlockedThemes.includes(rawObj.equippedTheme ?? 'emerald')
+      ? (rawObj.equippedTheme ?? 'emerald')
+      : 'emerald',
+    equippedBadge: unlockedBadges.includes(rawObj.equippedBadge ?? 'none')
+      ? (rawObj.equippedBadge ?? 'none')
+      : 'none',
+  };
+}
+
+export function getTotalEarnedStars(progress: ArcadeProgress): number {
+  return Object.values(progress.stages).reduce((sum, rec) => sum + rec.stars, 0);
+}
+
+export function getAvailableStars(progress: ArcadeProgress): number {
+  return Math.max(0, getTotalEarnedStars(progress) - progress.spentStars);
+}
+
+function persistProgress(user: UserProfile, progress: ArcadeProgress): void {
+  if (user.isGuest) return;
+  try {
+    window.localStorage.setItem(
+      `${PROGRESS_KEY}_${user.username}`,
+      JSON.stringify(progress),
+    );
+  } catch {
+    // Yok say
+  }
+}
+
 export function loadArcadeProgress(user: UserProfile | null): ArcadeProgress {
   if (!user || user.isGuest) {
-    return { stages: {}, unlockedStageIndex: 0 };
+    return { ...DEFAULT_PROGRESS };
   }
   try {
     const raw = window.localStorage.getItem(`${PROGRESS_KEY}_${user.username}`);
-    if (!raw) return { stages: {}, unlockedStageIndex: 0 };
-    return JSON.parse(raw) as ArcadeProgress;
+    if (!raw) return { ...DEFAULT_PROGRESS };
+    return normalizeProgress(JSON.parse(raw) as Partial<ArcadeProgress>);
   } catch {
-    return { stages: {}, unlockedStageIndex: 0 };
+    return { ...DEFAULT_PROGRESS };
   }
 }
 
@@ -88,13 +148,14 @@ export function saveArcadeStageResult(
           : 0;
 
   if (user.isGuest) {
-    return { stages: {}, unlockedStageIndex: 0 };
+    return { ...DEFAULT_PROGRESS };
   }
 
   const current = loadArcadeProgress(user);
   const prev = current.stages[stageId];
 
   const updated: ArcadeProgress = {
+    ...current,
     stages: {
       ...current.stages,
       [stageId]: {
@@ -109,16 +170,8 @@ export function saveArcadeStageResult(
         : current.unlockedStageIndex,
   };
 
-  try {
-    window.localStorage.setItem(
-      `${PROGRESS_KEY}_${user.username}`,
-      JSON.stringify(updated),
-    );
-  } catch {
-    // Yok say
-  }
+  persistProgress(user, updated);
 
-  // Top 10 Liderlik Tablosu Güncellemesi
   updateLeaderboard(stageId, {
     username: user.username,
     score,
@@ -127,6 +180,86 @@ export function saveArcadeStageResult(
   });
 
   return updated;
+}
+
+export function buyOrEquipTheme(
+  user: UserProfile,
+  themeId: TableThemeId,
+  cost: number,
+): { ok: boolean; error?: string; progress: ArcadeProgress } {
+  const current = loadArcadeProgress(user);
+  if (user.isGuest) {
+    return {
+      ok: false,
+      error: 'Misafir girişinde mağaza satın alımı kaydedilmez.',
+      progress: current,
+    };
+  }
+
+  const alreadyUnlocked = current.unlockedThemes.includes(themeId);
+  if (alreadyUnlocked) {
+    const updated: ArcadeProgress = { ...current, equippedTheme: themeId };
+    persistProgress(user, updated);
+    return { ok: true, progress: updated };
+  }
+
+  const available = getAvailableStars(current);
+  if (available < cost) {
+    return {
+      ok: false,
+      error: `Yetersiz yıldız. Gerekli: ${cost}, Mevcut: ${available}.`,
+      progress: current,
+    };
+  }
+
+  const updated: ArcadeProgress = {
+    ...current,
+    spentStars: current.spentStars + cost,
+    unlockedThemes: [...current.unlockedThemes, themeId],
+    equippedTheme: themeId,
+  };
+  persistProgress(user, updated);
+  return { ok: true, progress: updated };
+}
+
+export function buyOrEquipBadge(
+  user: UserProfile,
+  badgeId: BadgeId,
+  cost: number,
+): { ok: boolean; error?: string; progress: ArcadeProgress } {
+  const current = loadArcadeProgress(user);
+  if (user.isGuest) {
+    return {
+      ok: false,
+      error: 'Misafir girişinde mağaza satın alımı kaydedilmez.',
+      progress: current,
+    };
+  }
+
+  const alreadyUnlocked = current.unlockedBadges.includes(badgeId);
+  if (alreadyUnlocked) {
+    const updated: ArcadeProgress = { ...current, equippedBadge: badgeId };
+    persistProgress(user, updated);
+    return { ok: true, progress: updated };
+  }
+
+  const available = getAvailableStars(current);
+  if (available < cost) {
+    return {
+      ok: false,
+      error: `Yetersiz yıldız. Gerekli: ${cost}, Mevcut: ${available}.`,
+      progress: current,
+    };
+  }
+
+  const updated: ArcadeProgress = {
+    ...current,
+    spentStars: current.spentStars + cost,
+    unlockedBadges: [...current.unlockedBadges, badgeId],
+    equippedBadge: badgeId,
+  };
+  persistProgress(user, updated);
+  return { ok: true, progress: updated };
 }
 
 export function loadLeaderboard(stageId: string): LeaderboardEntry[] {

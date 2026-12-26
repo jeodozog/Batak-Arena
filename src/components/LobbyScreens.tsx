@@ -4,7 +4,10 @@ import {
   type ArcadeStage,
   type GameModeType,
 } from '../data/arcade';
+import { PROFILE_BADGES, TABLE_THEMES } from '../data/rewards';
 import {
+  getAvailableStars,
+  getTotalEarnedStars,
   loadLeaderboard,
   type ArcadeProgress,
   type UserProfile,
@@ -118,6 +121,7 @@ interface LobbyScreenProps {
   progress: ArcadeProgress;
   onOpenArcade: () => void;
   onOpenQuickSetup: () => void;
+  onOpenShop: () => void;
   onLogout: () => void;
 }
 
@@ -126,13 +130,17 @@ export function LobbyScreen({
   progress,
   onOpenArcade,
   onOpenQuickSetup,
+  onOpenShop,
   onLogout,
 }: LobbyScreenProps) {
-  const totalStars = useMemo(
-    () =>
-      Object.values(progress.stages).reduce((sum, rec) => sum + rec.stars, 0),
-    [progress.stages],
+  const totalStars = useMemo(() => getTotalEarnedStars(progress), [progress]);
+  const availableStars = useMemo(
+    () => getAvailableStars(progress),
+    [progress],
   );
+  const badgeMeta =
+    PROFILE_BADGES.find((b) => b.id === progress.equippedBadge) ??
+    PROFILE_BADGES[0];
 
   return (
     <div className="lobby-card">
@@ -140,6 +148,7 @@ export function LobbyScreen({
         <div>
           <span className="lobby-sub">Hoş geldin</span>
           <h2>
+            {badgeMeta.icon !== '•' && `${badgeMeta.icon} `}
             {user.username} {user.isGuest && <small>(Misafir)</small>}
           </h2>
         </div>
@@ -150,17 +159,19 @@ export function LobbyScreen({
 
       {user.isGuest ? (
         <div className="lobby-notice">
-          Misafir modundasın: Yıldızlar, bölge ilerlemesi ve rekorlar kaydedilmez.
+          Misafir modundasın: Yıldızlar, bölge ilerlemesi ve mağaza alımları kaydedilmez.
         </div>
       ) : (
         <div className="lobby-kpi-row">
           <div>
-            <span>Toplam Yıldız</span>
-            <strong>★ {totalStars}</strong>
+            <span>Harcanabilir ★</span>
+            <strong>★ {availableStars}</strong>
           </div>
           <div>
-            <span>Açık Masa</span>
-            <strong>{progress.unlockedStageIndex + 1}</strong>
+            <span>Toplam / Açık</span>
+            <strong>
+              ★{totalStars} • M{progress.unlockedStageIndex + 1}
+            </strong>
           </div>
         </div>
       )}
@@ -185,6 +196,110 @@ export function LobbyScreen({
           </div>
           <span>→</span>
         </button>
+
+        <button type="button" className="lobby-mode-card" onClick={onOpenShop}>
+          <div>
+            <strong>Yıldız Mağazası</strong>
+            <p>Kazandığın yıldızlarla masa çuhası ve profil rozeti aç.</p>
+          </div>
+          <span>★</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface StarShopScreenProps {
+  user: UserProfile;
+  progress: ArcadeProgress;
+  onBack: () => void;
+  onSelectTheme: (themeId: (typeof TABLE_THEMES)[number]['id'], cost: number) => void;
+  onSelectBadge: (badgeId: (typeof PROFILE_BADGES)[number]['id'], cost: number) => void;
+  feedback: string;
+}
+
+export function StarShopScreen({
+  user,
+  progress,
+  onBack,
+  onSelectTheme,
+  onSelectBadge,
+  feedback,
+}: StarShopScreenProps) {
+  const availableStars = getAvailableStars(progress);
+
+  return (
+    <div className="lobby-card">
+      <div className="lobby-topbar">
+        <button type="button" className="lobby-ghost-btn" onClick={onBack}>
+          ← Lobi
+        </button>
+        <h2>Yıldız Mağazası</h2>
+        <span className="lobby-pill">
+          {user.isGuest ? 'Kayıtsız' : `★ ${availableStars}`}
+        </span>
+      </div>
+
+      {feedback && (
+        <div className={feedback.startsWith('Yetersiz') || feedback.startsWith('Misafir') ? 'lobby-error' : 'lobby-notice'}>
+          {feedback}
+        </div>
+      )}
+
+      <div className="lobby-form">
+        <span className="lobby-label">Masa Temaları</span>
+        <div className="shop-list">
+          {TABLE_THEMES.map((theme) => {
+            const owned = progress.unlockedThemes.includes(theme.id);
+            const equipped = progress.equippedTheme === theme.id;
+            return (
+              <div key={theme.id} className="shop-item">
+                <div className="shop-item-left">
+                  <span
+                    className="shop-swatch"
+                    style={{ background: theme.swatch }}
+                  />
+                  <div>
+                    <strong>{theme.name}</strong>
+                    <p>{theme.description}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={equipped ? 'shop-btn equipped' : 'shop-btn'}
+                  onClick={() => onSelectTheme(theme.id, theme.cost)}
+                >
+                  {equipped ? 'Aktif' : owned ? 'Seç' : `★ ${theme.cost}`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <span className="lobby-label">Profil Rozetleri</span>
+        <div className="shop-list">
+          {PROFILE_BADGES.map((badge) => {
+            const owned = progress.unlockedBadges.includes(badge.id);
+            const equipped = progress.equippedBadge === badge.id;
+            return (
+              <div key={badge.id} className="shop-item">
+                <div className="shop-item-left">
+                  <span className="shop-badge-icon">{badge.icon}</span>
+                  <div>
+                    <strong>{badge.name}</strong>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={equipped ? 'shop-btn equipped' : 'shop-btn'}
+                  onClick={() => onSelectBadge(badge.id, badge.cost)}
+                >
+                  {equipped ? 'Aktif' : owned ? 'Seç' : `★ ${badge.cost}`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -211,7 +326,6 @@ export function ArcadeMapScreen({
   const region =
     ARCADE_REGIONS.find((r) => r.id === selectedRegionId) ?? ARCADE_REGIONS[0];
 
-  // Bölge 2, Bölge 1'in 30. masası (index 29) açıldığında/geçildiğinde açılır
   const isRegionUnlocked = (regionId: number) => {
     if (regionId === 1) return true;
     return progress.unlockedStageIndex >= 30;
@@ -228,7 +342,7 @@ export function ArcadeMapScreen({
         </button>
         <h2>Arcade Haritası</h2>
         <span className="lobby-pill">
-          {user.isGuest ? 'Kayıtsız' : `★ ${Object.values(progress.stages).reduce((a, b) => a + b.stars, 0)}`}
+          {user.isGuest ? 'Kayıtsız' : `★ ${getAvailableStars(progress)}`}
         </span>
       </div>
 
@@ -304,10 +418,7 @@ export function ArcadeMapScreen({
               <h2>
                 {leaderboardStage.regionId}. Bölge — {leaderboardStage.title} Top 10
               </h2>
-              <button
-                type="button"
-                onClick={() => setLeaderboardStage(null)}
-              >
+              <button type="button" onClick={() => setLeaderboardStage(null)}>
                 Kapat
               </button>
             </div>

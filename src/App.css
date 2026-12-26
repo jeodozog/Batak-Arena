@@ -29,6 +29,15 @@ body,
   background: radial-gradient(circle at 50% 35%, #065f46 0%, #064e3b 55%, #022c22 100%);
 }
 
+/* Masa Temaları */
+.batak-shell.theme-navy {
+  background: radial-gradient(circle at 50% 35%, #1d4ed8 0%, #1e3a8a 55%, #0f172a 100%);
+}
+
+.batak-shell.theme-burgundy {
+  background: radial-gradient(circle at 50% 35%, #991b1b 0%, #7f1d1d 55%, #2b090d 100%);
+}
+
 /* Üst Bar */
 .batak-header {
   display: flex;
@@ -806,4 +815,72 @@ body,
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* Yıldız Mağazası */
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.shop-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shop-item-left strong {
+  font-size: 13px;
+}
+
+.shop-item-left p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.shop-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  flex: 0 0 auto;
+}
+
+.shop-badge-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+}
+
+.shop-btn {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: none;
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.shop-btn.equipped {
+  background: #10b981;
+  color: #022c22;
 }

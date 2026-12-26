@@ -1,6 +1,7 @@
 import type { GameModeType } from '../data/arcade';
-import type { PlayerId } from './types';
+import type { Card, Player, PlayerId } from './types';
 import { createMatch, type EngineState } from './state';
+import { choosePairedBotCard } from './partnerBot';
 
 export function createMatchForMode(
   mode: GameModeType,
@@ -27,6 +28,13 @@ export function createMatchForMode(
     };
   }
 
+  if (mode === 'paired_auction') {
+    return {
+      ...base,
+      statusMessage: 'Eşli İhale: Sen + Kuzey, Batı + Doğu ortak. İhale başlıyor.',
+    };
+  }
+
   return base;
 }
 
@@ -37,4 +45,19 @@ export function getTeamScores(
     ns: (scores.south ?? 0) + (scores.north ?? 0),
     ew: (scores.west ?? 0) + (scores.east ?? 0),
   };
+}
+
+export function selectModeBotCard(
+  mode: GameModeType,
+  state: EngineState['game'],
+  player: Player,
+  playedCardsHistory: readonly Card[],
+  trumpBroken: boolean,
+  defaultChoice: Card,
+  rng: () => number = Math.random,
+): Card {
+  if (mode !== 'paired_auction') {
+    return defaultChoice;
+  }
+  return choosePairedBotCard(state, player, playedCardsHistory, trumpBroken, rng);
 }
