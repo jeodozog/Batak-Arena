@@ -522,3 +522,288 @@ body,
   line-height: 1;
   text-align: center;
 }
+
+/* Giriş, Lobi, Arcade Haritası ve Hızlı Oyun */
+.lobby-shell {
+  justify-content: center;
+}
+
+.lobby-card {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(110, 231, 183, 0.25);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lobby-brand h1 {
+  margin: 6px 0 4px;
+  font-size: 26px;
+}
+
+.lobby-brand p,
+.lobby-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.lobby-badge,
+.lobby-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+.lobby-tabs,
+.lobby-region-tabs,
+.lobby-choice-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 6px;
+}
+
+.lobby-tabs button,
+.lobby-region-tabs button,
+.lobby-choice-group button {
+  padding: 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: #1e293b;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lobby-tabs button.active,
+.lobby-region-tabs button.active,
+.lobby-choice-group button.active {
+  background: #f59e0b;
+  color: #0f172a;
+  border-color: transparent;
+}
+
+.lobby-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lobby-form label,
+.lobby-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.lobby-form input,
+.lobby-form select {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 14px;
+}
+
+.lobby-error {
+  margin: 0;
+  font-size: 12px;
+  color: #fca5a5;
+}
+
+.lobby-primary-btn,
+.lobby-secondary-btn {
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  border: none;
+  touch-action: manipulation;
+}
+
+.lobby-primary-btn {
+  background: #10b981;
+  color: #022c22;
+}
+
+.lobby-secondary-btn {
+  background: transparent;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.lobby-ghost-btn {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lobby-divider {
+  text-align: center;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.lobby-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lobby-topbar h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.lobby-sub {
+  font-size: 11px;
+  color: #6ee7b7;
+}
+
+.lobby-notice {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+}
+
+.lobby-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.lobby-kpi-row > div {
+  padding: 10px;
+  border-radius: 12px;
+  background: #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lobby-kpi-row span {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.lobby-kpi-row strong {
+  font-size: 18px;
+  color: #fde68a;
+}
+
+.lobby-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lobby-mode-card {
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(6, 78, 59, 0.65);
+  border: 1px solid rgba(110, 231, 183, 0.3);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lobby-mode-card strong {
+  font-size: 16px;
+}
+
+.lobby-mode-card p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #d1fae5;
+}
+
+.arcade-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-height: 56dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.arcade-tile {
+  border-radius: 12px;
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.arcade-tile.locked {
+  opacity: 0.5;
+}
+
+.arcade-tile-main {
+  padding: 9px 6px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.arcade-num {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.arcade-stars {
+  font-size: 12px;
+  color: #fbbf24;
+}
+
+.arcade-target {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.arcade-top-btn {
+  padding: 4px;
+  border: none;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.7);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
