@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, PlayerId, Suit } from './engine/types';
 import { getMinValidBid, getValidCards } from './engine/rules';
@@ -17,6 +18,7 @@ import { evaluateArcadeMission } from './engine/missions';
 import {
   buildDynamicStarTargets,
   estimateMaxTricks,
+  type MissionDifficulty,
 } from './engine/trickPotential';
 import {
   clearMatchState,
@@ -180,6 +182,18 @@ function toNumericSeed(value: unknown): number {
     hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
   }
   return hash;
+}
+
+function resolveStageDifficulty(stage: ArcadeStage): MissionDifficulty {
+  const maybeDifficulty = (stage as { difficulty?: string }).difficulty;
+  if (maybeDifficulty === 'easy' || maybeDifficulty === 'normal' || maybeDifficulty === 'hard') {
+    return maybeDifficulty;
+  }
+  if (stage.isFullMatch) return 'hard';
+  const regionNum = toNumericSeed(stage.regionId);
+  if (regionNum >= 3) return 'hard';
+  if (regionNum >= 2) return 'normal';
+  return 'easy';
 }
 
 function applyRoamingBotsToEngine(
@@ -528,14 +542,15 @@ function App() {
       baseEngine.game.players.south.hand,
       stage.trumpSuit,
     );
-    const dynamicTargets = buildDynamicStarTargets(maxTricks);
+    const difficulty = resolveStageDifficulty(stage);
+    const dynamicTargets = buildDynamicStarTargets(maxTricks, difficulty);
 
     const tunedStage: ArcadeStage = {
       ...stage,
       starTargets: dynamicTargets,
       missionLabel: isFullMatch
         ? `Final Maçı (51 Puan) • İlk el maks: ${maxTricks}`
-        : `${stage.missionLabel} • Maks: ${maxTricks} el`,
+        : `Hedef: ${dynamicTargets[0]}★ / ${dynamicTargets[1]}★★ / ${dynamicTargets[2]}★★★ (Maks: ${maxTricks})`,
     };
 
     setSession({
@@ -783,7 +798,10 @@ function App() {
       </header>
 
       <main className="batak-main">
-        <section className="batak-table">
+        <section className="batak-table batak-table-3d">
+          <div className="batak-table-rim" aria-hidden="true" />
+          <div className="batak-table-surface" aria-hidden="true" />
+
           {activeRegion && !tableImgFailed && (
             <img
               src={activeRegion.tableImage}
@@ -794,20 +812,34 @@ function App() {
           )}
 
           <div className="batak-table-props" aria-hidden="true">
-            {activeScene.props.map((prop) => (
-              <div
-                key={prop.id}
-                className="batak-table-prop"
-                style={{
-                  left: `${prop.x}%`,
-                  top: `${prop.y}%`,
-                  transform: `translate(-50%, -50%) rotate(${prop.rot}deg) scale(${prop.scale ?? 1})`,
-                }}
-              >
-                <span className="batak-table-prop-icon">{prop.icon}</span>
-                <span className="batak-table-prop-label">{prop.label}</span>
-              </div>
-            ))}
+            {activeScene.props.map((prop) => {
+              const maybeImage = (prop as { imageSrc?: string }).imageSrc;
+              return (
+                <div
+                  key={prop.id}
+                  className="batak-table-prop"
+                  style={{
+                    left: `${prop.x}%`,
+                    top: `${prop.y}%`,
+                    transform: `translate(-50%, -50%) rotate(${prop.rot}deg) scale(${prop.scale ?? 1})`,
+                  }}
+                >
+                  {maybeImage ? (
+                    <img
+                      src={maybeImage}
+                      alt={prop.label}
+                      className="batak-table-prop-img"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <span className="batak-table-prop-icon">{prop.icon}</span>
+                  )}
+                  <span className="batak-table-prop-label">{prop.label}</span>
+                </div>
+              );
+            })}
           </div>
 
           <PlayerBadge
@@ -1176,11 +1208,15 @@ function PlayerBadge({
   const shortName = player.name.split(' ')[0];
   const initial = shortName.charAt(0).toUpperCase();
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [profile?.avatarSrc]);
+
   return (
     <div
-      className={`batak-player ${isTurn ? 'active-turn' : ''}`}
+      className={`batak-player portrait-badge ${isTurn ? 'active-turn' : ''}`}
       style={
-        profile ? { borderColor: `${profile.accent}66` } : undefined
+        profile ? { borderColor: `${profile.accent}77` } : undefined
       }
     >
       <div className="batak-player-top">
@@ -1201,8 +1237,10 @@ function PlayerBadge({
             {initial}
           </span>
         )}
-        <span>{shortName}</span>
-        {isBidder && <span>★{highestBid}</span>}
+        <div className="batak-player-identity">
+          <span>{shortName}</span>
+          {isBidder && <span className="bidder-chip">★{highestBid}</span>}
+        </div>
       </div>
       <div className="batak-player-sub">
         El: {player.tricksWon} • Puan: {player.score}
@@ -1224,6 +1262,10 @@ function CardFace({
   const rankLabel = formatRank(card.rank);
   const courtSrc = getCourtImagePath(card);
   const pips = PIP_LAYOUTS[card.rank];
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [courtSrc]);
 
   return (
     <div

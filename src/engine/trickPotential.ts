@@ -1,9 +1,7 @@
 import type { Card, Suit } from './types';
 
-/**
- * Verilen 13 kartlık elde ve kozda, gerçekçi üst sınır olarak
- * kazanılabilecek maksimum el sayısını tahmin eder.
- */
+export type MissionDifficulty = 'easy' | 'normal' | 'hard';
+
 export function estimateMaxTricks(hand: Card[], trumpSuit: Suit): number {
   const bySuit: Record<Suit, number[]> = {
     spades: [],
@@ -23,8 +21,8 @@ export function estimateMaxTricks(hand: Card[], trumpSuit: Suit): number {
   const trumps = bySuit[trumpSuit];
 
   if (trumps.includes(14)) tricks += 1;
-  if (trumps.includes(13)) tricks += trumps.length >= 2 ? 1 : 0.6;
-  if (trumps.includes(12)) tricks += trumps.length >= 3 ? 0.9 : 0.4;
+  if (trumps.includes(13)) tricks += trumps.length >= 2 ? 1 : 0.65;
+  if (trumps.includes(12)) tricks += trumps.length >= 3 ? 0.9 : 0.45;
   if (trumps.length >= 4) tricks += (trumps.length - 3) * 0.85;
 
   let voidBonus = 0;
@@ -43,14 +41,26 @@ export function estimateMaxTricks(hand: Card[], trumpSuit: Suit): number {
 
   const usableVoid = Math.min(voidBonus, Math.max(0, trumps.length - 1));
   const total = Math.round(tricks + usableVoid);
-  return Math.max(3, Math.min(13, total));
+  return Math.max(4, Math.min(13, total));
 }
 
 export function buildDynamicStarTargets(
   maxTricks: number,
+  difficulty: MissionDifficulty = 'normal',
 ): [number, number, number] {
-  const threeStar = Math.max(3, Math.min(13, maxTricks));
-  const twoStar = Math.max(2, threeStar - 1);
-  const oneStar = Math.max(1, threeStar - 2);
+  const floorByDifficulty: Record<MissionDifficulty, number> = {
+    easy: 3,
+    normal: 4,
+    hard: 5,
+  };
+
+  const shift = difficulty === 'hard' ? 1 : 0;
+  const threeStar = Math.max(
+    floorByDifficulty[difficulty],
+    Math.min(13, maxTricks + shift),
+  );
+  const twoStar = Math.max(threeStar - 1, 2);
+  const oneStar = Math.max(threeStar - 2, 2);
+
   return [oneStar, twoStar, threeStar];
 }

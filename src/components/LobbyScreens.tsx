@@ -240,7 +240,7 @@ export function LobbyScreen({
         <button type="button" className="lobby-mode-card" onClick={onOpenArcade}>
           <div>
             <strong>Arcade Mode</strong>
-            <p>Öğrenci Evi, Mahalle Kahvesi, Las Vegas haritası ve Top 10.</p>
+            <p>Öğrenci Evi, Mahalle Kahvesi, Türk Kumarhanesi haritası ve Top 10.</p>
           </div>
           <span>→</span>
         </button>
@@ -386,6 +386,11 @@ interface ArcadeMapScreenProps {
 
 function BotAvatar({ src, name }: { src: string; name: string }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   if (failed) {
     return (
       <span className="bot-avatar-fallback" aria-hidden="true">
@@ -398,9 +403,23 @@ function BotAvatar({ src, name }: { src: string; name: string }) {
       src={src}
       alt={name}
       className="bot-avatar-img"
+      style={{ objectPosition: 'center 18%' }}
       onError={() => setFailed(true)}
     />
   );
+}
+
+function getEffectiveTargets(
+  stage: ArcadeStage,
+  progress: ArcadeProgress,
+): [number, number, number] {
+  const saved = (
+    progress.stages[stage.id] as { targets?: [number, number, number] } | undefined
+  )?.targets;
+  if (saved && saved.length === 3) {
+    return saved;
+  }
+  return stage.starTargets;
 }
 
 export function ArcadeMapScreen({
@@ -433,7 +452,9 @@ export function ArcadeMapScreen({
   const regionOffset = (region.id - 1) * STAGES_PER_REGION;
 
   const { routePoints, progressPoints } = useMemo(() => {
-    const pts = region.stages.map((s) => `${s.mapCoords.x * 10},${s.mapCoords.y * 6}`);
+    const pts = region.stages.map(
+      (s) => `${s.mapCoords.x * 10},${s.mapCoords.y * 6}`,
+    );
     const unlockedCount = region.stages.filter((_, idx) =>
       user.isGuest ? true : regionOffset + idx <= progress.unlockedStageIndex,
     ).length;
@@ -480,6 +501,9 @@ export function ArcadeMapScreen({
   }, [leaderboardStage]);
 
   const botList = [region.bots.west, region.bots.north, region.bots.east];
+  const selectedTargets = selectedStage
+    ? getEffectiveTargets(selectedStage.stage, progress)
+    : null;
 
   return (
     <div className="lobby-card wide">
@@ -505,7 +529,9 @@ export function ArcadeMapScreen({
               className={reg.id === selectedRegionId ? 'active' : ''}
               onClick={() => setSelectedRegionId(reg.id)}
             >
-              {unlocked ? `${reg.id}. ${shortTitle}` : `${reg.id}. Bölge (Kilitli)`}
+              {unlocked
+                ? `${reg.id}. ${shortTitle}`
+                : `${reg.id}. Bölge (Kilitli)`}
             </button>
           );
         })}
@@ -543,6 +569,7 @@ export function ArcadeMapScreen({
           const rec = progress.stages[stage.id];
           const stars = rec?.stars ?? 0;
           const isSelected = selectedStage?.stage.id === stage.id;
+          const targets = getEffectiveTargets(stage, progress);
 
           return (
             <button
@@ -557,7 +584,7 @@ export function ArcadeMapScreen({
                 isSelected ? 'selected' : ''
               } ${stars > 0 ? 'cleared' : ''}`}
               onClick={() => setSelectedStage({ stage, globalIndex })}
-              title={`${stage.title} • Hedef: ${stage.starTargets.join('/')}`}
+              title={`${stage.title} • Hedef: ${targets.join('/')}`}
             >
               <span className="map-node-num">{stage.tableNumber}</span>
               <span className="map-node-stars">
@@ -568,19 +595,21 @@ export function ArcadeMapScreen({
         })}
       </div>
 
-      {selectedStage && (
+      {selectedStage && selectedTargets && (
         <div className="map-stage-sheet">
           <div className="map-stage-info">
             <div>
               <strong>
                 {region.name.split(': ')[1]} — {selectedStage.stage.title}
               </strong>
-              <p>{selectedStage.stage.missionLabel}</p>
+              <p>
+                {selectedStage.stage.isFullMatch
+                  ? 'Final Maçı (51 Puan)'
+                  : `Hedef: ${selectedTargets[0]}★ / ${selectedTargets[1]}★★ / ${selectedTargets[2]}★★★ el`}
+              </p>
             </div>
             <span className="map-stage-targets">
-              ★ {selectedStage.stage.starTargets[0]}/
-              {selectedStage.stage.starTargets[1]}/
-              {selectedStage.stage.starTargets[2]}
+              ★ {selectedTargets[0]}/{selectedTargets[1]}/{selectedTargets[2]}
             </span>
           </div>
           <div className="map-stage-actions">
