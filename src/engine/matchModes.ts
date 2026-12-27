@@ -2,7 +2,7 @@ import type { GameModeType } from '../data/arcade';
 import type { Card, GameState, Player, PlayerId } from './types';
 import { getValidCards } from './rules';
 import { createMatch, type EngineState } from './state';
-import { choosePairedBotCard } from './partnerBot';
+import { choosePairedBotCard, getPartnerId } from './partnerBot';
 
 export function createMatchForMode(
   mode: GameModeType,
@@ -79,4 +79,40 @@ export function chooseBotCardForMode(
   return validCards.some((c) => c.id === candidate.id)
     ? candidate
     : defaultChoice;
+}
+
+/**
+ * Eşli İhale modunda tur sonu puan farklarını takımın toplam eline göre hesaplar.
+ * İhale sahibi takım hedefi tutturursa +bid, batarsa -bid; rakip takım aldığı el kadar puan alır.
+ */
+export function calculatePairedRoundDeltas(
+  players: Record<PlayerId, Player>,
+  bidderId: PlayerId,
+  highestBid: number,
+  zeroTrickPenalty = false,
+): Record<PlayerId, number> {
+  const bidderPartnerId = getPartnerId(bidderId);
+  const bidderTeamTricks =
+    players[bidderId].tricksWon + players[bidderPartnerId].tricksWon;
+  const bidderTeamSucceeded = bidderTeamTricks >= highestBid;
+
+  const deltas: Record<PlayerId, number> = {
+    south: 0,
+    north: 0,
+    west: 0,
+    east: 0,
+  };
+
+  const allIds: PlayerId[] = ['south', 'north', 'west', 'east'];
+  for (const id of allIds) {
+    const isBidderTeam = id === bidderId || id === bidderPartnerId;
+    if (isBidderTeam) {
+      deltas[id] = bidderTeamSucceeded ? highestBid : -highestBid;
+    } else {
+      const tricks = players[id].tricksWon;
+      deltas[id] = tricks === 0 && zeroTrickPenalty ? -5 : tricks;
+    }
+  }
+
+  return deltas;
 }

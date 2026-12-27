@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Card, Suit } from './engine/types';
+import type { Card, PlayerId, Suit } from './engine/types';
 import { getMinValidBid, getValidCards } from './engine/rules';
 import {
+  collectPendingTrick,
   createMatch,
   PLAYER_ORDER,
   playCard,
@@ -14,6 +15,10 @@ import {
 import { createMatchForMode, getTeamScores } from './engine/matchModes';
 import { evaluateArcadeMission } from './engine/missions';
 import {
+  buildDynamicStarTargets,
+  estimateMaxTricks,
+} from './engine/trickPotential';
+import {
   clearMatchState,
   loadMatchState,
   loadPlayerStats,
@@ -25,6 +30,7 @@ import {
   buyOrEquipBadge,
   buyOrEquipTheme,
   loadArcadeProgress,
+  loadArcadeProgressRemote,
   loadUser,
   logoutUser,
   saveArcadeStageResult,
@@ -32,8 +38,16 @@ import {
   type ArcadeProgress,
   type UserProfile,
 } from './engine/account';
-import type { ArcadeStage } from './data/arcade';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { ARCADE_REGIONS, type ArcadeStage } from './data/arcade';
 import type { BadgeId, TableThemeId } from './data/rewards';
+import {
+  pickRoamingBots,
+  resolveSceneKey,
+  TABLE_SCENES,
+  type CharacterProfile,
+  type TableSceneKey,
+} from './data/tableAtmosphere';
 import {
   ArcadeMapScreen,
   AuthScreen,
@@ -60,12 +74,130 @@ const SUIT_META: Record<Suit, { symbol: string; label: string; isRed: boolean }>
   clubs: { symbol: '♣', label: 'Sinek', isRed: false },
 };
 
+const PIP_LAYOUTS: Record<number, Array<{ x: number; y: number; invert?: boolean }>> = {
+  2: [
+    { x: 50, y: 24 },
+    { x: 50, y: 76, invert: true },
+  ],
+  3: [
+    { x: 50, y: 22 },
+    { x: 50, y: 50 },
+    { x: 50, y: 78, invert: true },
+  ],
+  4: [
+    { x: 28, y: 24 },
+    { x: 72, y: 24 },
+    { x: 28, y: 76, invert: true },
+    { x: 72, y: 76, invert: true },
+  ],
+  5: [
+    { x: 28, y: 24 },
+    { x: 72, y: 24 },
+    { x: 50, y: 50 },
+    { x: 28, y: 76, invert: true },
+    { x: 72, y: 76, invert: true },
+  ],
+  6: [
+    { x: 28, y: 24 },
+    { x: 72, y: 24 },
+    { x: 28, y: 50 },
+    { x: 72, y: 50 },
+    { x: 28, y: 76, invert: true },
+    { x: 72, y: 76, invert: true },
+  ],
+  7: [
+    { x: 28, y: 22 },
+    { x: 72, y: 22 },
+    { x: 50, y: 36 },
+    { x: 28, y: 50 },
+    { x: 72, y: 50 },
+    { x: 28, y: 76, invert: true },
+    { x: 72, y: 76, invert: true },
+  ],
+  8: [
+    { x: 28, y: 22 },
+    { x: 72, y: 22 },
+    { x: 50, y: 36 },
+    { x: 28, y: 50 },
+    { x: 72, y: 50 },
+    { x: 50, y: 64, invert: true },
+    { x: 28, y: 78, invert: true },
+    { x: 72, y: 78, invert: true },
+  ],
+  9: [
+    { x: 28, y: 20 },
+    { x: 72, y: 20 },
+    { x: 28, y: 40 },
+    { x: 72, y: 40 },
+    { x: 50, y: 50 },
+    { x: 28, y: 60, invert: true },
+    { x: 72, y: 60, invert: true },
+    { x: 28, y: 80, invert: true },
+    { x: 72, y: 80, invert: true },
+  ],
+  10: [
+    { x: 28, y: 20 },
+    { x: 72, y: 20 },
+    { x: 50, y: 30 },
+    { x: 28, y: 40 },
+    { x: 72, y: 40 },
+    { x: 28, y: 60, invert: true },
+    { x: 72, y: 60, invert: true },
+    { x: 50, y: 70, invert: true },
+    { x: 28, y: 80, invert: true },
+    { x: 72, y: 80, invert: true },
+  ],
+};
+
+// 52x78 kartlar için 4 kartın da en az çeyreğinin görünür kaldığı kademeli yerleşim
+const TRICK_STACK_OFFSETS: Array<{ x: number; y: number; rot: number }> = [
+  { x: -34, y: -14, rot: -10 },
+  { x: -12, y: -22, rot: -3 },
+  { x: 12, y: -12, rot: 5 },
+  { x: 24, y: 10, rot: 11 },
+];
+
 function formatRank(rank: Card['rank']): string {
   if (rank === 14) return 'A';
   if (rank === 13) return 'K';
   if (rank === 12) return 'Q';
   if (rank === 11) return 'J';
   return String(rank);
+}
+
+function getCourtImagePath(card: Card): string | null {
+  if (card.rank === 13) return `/cards/k-${card.suit}.jpg`;
+  if (card.rank === 12) return `/cards/q-${card.suit}.jpg`;
+  if (card.rank === 11) return `/cards/j-${card.suit}.jpg`;
+  return null;
+}
+
+function toNumericSeed(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const text = String(value ?? '');
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+function applyRoamingBotsToEngine(
+  engineState: EngineState,
+  bots: Record<Exclude<PlayerId, 'south'>, CharacterProfile>,
+): EngineState {
+  return {
+    ...engineState,
+    game: {
+      ...engineState.game,
+      players: {
+        ...engineState.game.players,
+        west: { ...engineState.game.players.west, name: bots.west.name },
+        north: { ...engineState.game.players.north, name: bots.north.name },
+        east: { ...engineState.game.players.east, name: bots.east.name },
+      },
+    },
+  };
 }
 
 function App() {
@@ -89,18 +221,98 @@ function App() {
   const [engine, setEngine] = useState<EngineState>(
     () => loadMatchState() ?? createMatch(51),
   );
+  const [isDealing, setIsDealing] = useState(false);
+  const [tableImgFailed, setTableImgFailed] = useState(false);
   const [isScoreDrawerOpen, setIsScoreDrawerOpen] = useState(false);
   const [stats, setStats] = useState<PlayerStats>(() => loadPlayerStats());
   const [earnedStageStars, setEarnedStageStars] = useState<number | null>(null);
   const recordedMatchRef = useRef(false);
   const recordedArcadeRef = useRef(false);
+  const roamCounterRef = useRef(1);
 
-  const { game, trumpBroken, statusMessage, lastRoundDeltas } = engine;
+  const { game, trumpBroken, statusMessage, lastRoundDeltas, pendingTrick } =
+    engine;
   const { round, players, phase } = game;
+
+  const activeRegion = useMemo(() => {
+    if (session.kind !== 'arcade' || !session.stage) return null;
+    return (
+      ARCADE_REGIONS.find((r) => r.id === session.stage?.regionId) ?? null
+    );
+  }, [session]);
+
+  const activeSceneKey: TableSceneKey = resolveSceneKey(
+    activeRegion?.themeKey,
+    progress.equippedTheme,
+  );
+  const activeScene = TABLE_SCENES[activeSceneKey];
+
+  const [roamingBots, setRoamingBots] = useState<
+    Record<Exclude<PlayerId, 'south'>, CharacterProfile>
+  >(() => pickRoamingBots(activeSceneKey, 1));
 
   const currentActor = players[round.turnId];
   const humanPlayer = players.south;
-  const themeClass = `theme-${progress.equippedTheme}`;
+  const themeClass = `theme-${activeSceneKey}`;
+  const activeMode =
+    session.kind === 'arcade' ? 'single_auction' : session.config.mode;
+
+  const triggerDealAnimation = () => {
+    setIsDealing(true);
+    window.setTimeout(() => {
+      setIsDealing(false);
+    }, 950);
+  };
+
+  useEffect(() => {
+    if (!initialUser || initialUser.isGuest) return;
+    let cancelled = false;
+    void loadArcadeProgressRemote(initialUser).then((remoteProgress) => {
+      if (!cancelled) {
+        setProgress(remoteProgress);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const { data } = supabase.auth.onAuthStateChange((event, authSession) => {
+      if (event === 'SIGNED_OUT') {
+        logoutUser();
+        setUser(null);
+        setProgress(loadArcadeProgress(null));
+        setScreen('auth');
+        return;
+      }
+
+      if (
+        (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') &&
+        authSession?.user
+      ) {
+        const syncedUser: UserProfile = {
+          id: authSession.user.id,
+          username:
+            (authSession.user.user_metadata?.username as string | undefined) ??
+            authSession.user.email?.split('@')[0] ??
+            'Oyuncu',
+          isGuest: false,
+        };
+        saveUser(syncedUser);
+        setUser(syncedUser);
+        void loadArcadeProgressRemote(syncedUser).then((remoteProgress) => {
+          setProgress(remoteProgress);
+        });
+      }
+    });
+
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (user && !user.isGuest && screen === 'game') {
@@ -123,64 +335,92 @@ function App() {
 
   useEffect(() => {
     if (
-      session.kind === 'arcade' &&
-      session.stage !== undefined &&
-      session.stageGlobalIndex !== undefined &&
-      phase === 'round_over' &&
-      !recordedArcadeRef.current &&
-      user
+      session.kind !== 'arcade' ||
+      session.stage === undefined ||
+      session.stageGlobalIndex === undefined ||
+      recordedArcadeRef.current ||
+      !user
     ) {
-      recordedArcadeRef.current = true;
-      const tricks = players.south.tricksWon;
-      const score = players.south.score;
-      const targets = session.stage.starTargets;
-      const stars =
-        tricks >= targets[2]
-          ? 3
-          : tricks >= targets[1]
-            ? 2
-            : tricks >= targets[0]
-              ? 1
-              : 0;
-      setEarnedStageStars(stars);
-
-      const nextProgress = saveArcadeStageResult(
-        user,
-        session.stage.id,
-        session.stageGlobalIndex,
-        tricks,
-        score,
-        targets,
-      );
-      setProgress(nextProgress);
+      return;
     }
-  }, [phase, session, players.south, user]);
+
+    const shouldFinishArcade = session.stage.isFullMatch
+      ? phase === 'match_over'
+      : phase === 'round_over';
+
+    if (!shouldFinishArcade) return;
+
+    recordedArcadeRef.current = true;
+    const tricks = players.south.tricksWon;
+    const score = players.south.score;
+    const targets = session.stage.starTargets;
+    const stars = session.stage.isFullMatch
+      ? score >= 51
+        ? 3
+        : score >= 31
+          ? 2
+          : score >= 11
+            ? 1
+            : 0
+      : tricks >= targets[2]
+        ? 3
+        : tricks >= targets[1]
+          ? 2
+          : tricks >= targets[0]
+            ? 1
+            : 0;
+    setEarnedStageStars(stars);
+
+    const missionPassed = session.stage.isFullMatch
+      ? score >= 51
+      : evaluateArcadeMission(session.stage, tricks, score, trumpBroken).passed;
+
+    const nextProgress = saveArcadeStageResult(
+      user,
+      session.stage.id,
+      session.stageGlobalIndex,
+      tricks,
+      score,
+      targets,
+      session.stage.regionId,
+      session.stage.tableNumber,
+      missionPassed,
+    );
+    setProgress(nextProgress);
+  }, [phase, session, players.south, trumpBroken, user]);
 
   useEffect(() => {
     if (screen !== 'game') return;
+    if (isDealing || pendingTrick) return;
     if (phase === 'round_over' || phase === 'match_over') return;
     if (currentActor.isHuman) return;
 
     const timer = window.setTimeout(() => {
-      const activeMode =
-        session.kind === 'arcade' ? 'single_auction' : session.config.mode;
       setEngine((prev) => stepBotTurn(prev, activeMode));
-    }, 550);
+    }, 650);
 
     return () => window.clearTimeout(timer);
   }, [
     screen,
+    isDealing,
+    pendingTrick,
     phase,
     currentActor.isHuman,
     round.turnId,
     round.trickNumber,
     round.currentTrick.length,
     round.bidHistory.length,
-    session,
+    activeMode,
   ]);
 
   const validCardIds = useMemo(() => {
-    if (phase !== 'playing' || round.turnId !== 'south' || !round.trumpSuit) {
+    if (
+      isDealing ||
+      pendingTrick ||
+      phase !== 'playing' ||
+      round.turnId !== 'south' ||
+      !round.trumpSuit
+    ) {
       return new Set<string>();
     }
     const valid = getValidCards(
@@ -191,6 +431,8 @@ function App() {
     );
     return new Set(valid.map((c) => c.id));
   }, [
+    isDealing,
+    pendingTrick,
     phase,
     round.turnId,
     round.trumpSuit,
@@ -209,9 +451,16 @@ function App() {
   const handleLogin = (profile: UserProfile) => {
     saveUser(profile);
     setUser(profile);
-    setProgress(loadArcadeProgress(profile));
+    const localProgress = loadArcadeProgress(profile);
+    setProgress(localProgress);
     setShopFeedback('');
     setScreen('lobby');
+
+    if (!profile.isGuest) {
+      void loadArcadeProgressRemote(profile).then((remoteProgress) => {
+        setProgress(remoteProgress);
+      });
+    }
   };
 
   const handleLogout = () => {
@@ -240,12 +489,20 @@ function App() {
     recordedMatchRef.current = false;
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
+    setTableImgFailed(false);
     setSession({ kind: 'quick', config });
-    const nextEngine = createMatchForMode(
+
+    const sceneKey = resolveSceneKey(undefined, progress.equippedTheme);
+    roamCounterRef.current += 1;
+    const nextBots = pickRoamingBots(sceneKey, roamCounterRef.current);
+    setRoamingBots(nextBots);
+
+    const baseEngine = createMatchForMode(
       config.mode,
       config.endType === 'score' ? config.targetScore : 999,
     );
-    setEngine(nextEngine);
+    setEngine(applyRoamingBotsToEngine(baseEngine, nextBots));
+    triggerDealAnimation();
     setScreen('game');
   };
 
@@ -253,34 +510,66 @@ function App() {
     recordedMatchRef.current = false;
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
-    const nextSession: ActiveSession = {
+    setTableImgFailed(false);
+
+    const region = ARCADE_REGIONS.find((r) => r.id === stage.regionId);
+    const sceneKey = resolveSceneKey(region?.themeKey, progress.equippedTheme);
+    roamCounterRef.current += 1;
+    const stageSeed = toNumericSeed(stage.id);
+    const nextBots = pickRoamingBots(
+      sceneKey,
+      roamCounterRef.current + stageSeed,
+    );
+    setRoamingBots(nextBots);
+
+    const isFullMatch = Boolean(stage.isFullMatch);
+    const baseEngine = createMatch(isFullMatch ? 51 : 999, stage.seed);
+    const maxTricks = estimateMaxTricks(
+      baseEngine.game.players.south.hand,
+      stage.trumpSuit,
+    );
+    const dynamicTargets = buildDynamicStarTargets(maxTricks);
+
+    const tunedStage: ArcadeStage = {
+      ...stage,
+      starTargets: dynamicTargets,
+      missionLabel: isFullMatch
+        ? `Final Maçı (51 Puan) • İlk el maks: ${maxTricks}`
+        : `${stage.missionLabel} • Maks: ${maxTricks} el`,
+    };
+
+    setSession({
       kind: 'arcade',
       config: {
         mode: 'single_auction',
-        endType: 'rounds',
-        targetScore: 999,
-        maxRounds: 1,
+        endType: isFullMatch ? 'score' : 'rounds',
+        targetScore: isFullMatch ? 51 : 999,
+        maxRounds: isFullMatch ? 99 : 1,
       },
-      stage,
+      stage: tunedStage,
       stageGlobalIndex: globalIndex,
-    };
-    setSession(nextSession);
-    const baseEngine = createMatch(999, stage.seed);
-    setEngine({
-      ...baseEngine,
-      game: {
-        ...baseEngine.game,
-        phase: 'playing',
-        round: {
-          ...baseEngine.game.round,
-          highestBidderId: 'south',
-          highestBid: stage.starTargets[0],
-          trumpSuit: stage.trumpSuit,
-          turnId: 'south',
-        },
-      },
-      statusMessage: `${stage.regionId}. Bölge • ${stage.title} — ${stage.missionLabel}`,
     });
+
+    const configured = applyRoamingBotsToEngine(
+      {
+        ...baseEngine,
+        game: {
+          ...baseEngine.game,
+          phase: 'playing',
+          round: {
+            ...baseEngine.game.round,
+            highestBidderId: 'south',
+            highestBid: dynamicTargets[0],
+            trumpSuit: stage.trumpSuit,
+            turnId: 'south',
+          },
+        },
+        statusMessage: `${stage.regionId}. Bölge • ${tunedStage.title} — ${tunedStage.missionLabel}`,
+      },
+      nextBots,
+    );
+    setEngine(configured);
+    triggerDealAnimation();
     setScreen('game');
   };
 
@@ -297,16 +586,20 @@ function App() {
       return;
     }
     clearMatchState();
-    setEngine(
-      createMatchForMode(
-        session.config.mode,
-        session.config.endType === 'score' ? session.config.targetScore : 999,
-      ),
+    roamCounterRef.current += 1;
+    const nextBots = pickRoamingBots(activeSceneKey, roamCounterRef.current);
+    setRoamingBots(nextBots);
+    const baseEngine = createMatchForMode(
+      session.config.mode,
+      session.config.endType === 'score' ? session.config.targetScore : 999,
     );
+    setEngine(applyRoamingBotsToEngine(baseEngine, nextBots));
+    triggerDealAnimation();
   };
 
   const handleNextRound = () => {
     if (
+      session.kind === 'quick' &&
       session.config.endType === 'rounds' &&
       round.roundNumber >= session.config.maxRounds
     ) {
@@ -316,7 +609,18 @@ function App() {
       }));
       return;
     }
-    setEngine((prev) => startNextRound(prev));
+    roamCounterRef.current += 1;
+    const nextBots = pickRoamingBots(activeSceneKey, roamCounterRef.current);
+    setRoamingBots(nextBots);
+    setEngine((prev) =>
+      applyRoamingBotsToEngine(startNextRound(prev), nextBots),
+    );
+    triggerDealAnimation();
+  };
+
+  const handleCollectTrick = () => {
+    if (!pendingTrick) return;
+    setEngine((prev) => collectPendingTrick(prev, false, activeMode));
   };
 
   if (screen === 'auth' || !user) {
@@ -392,11 +696,34 @@ function App() {
     east: players.east.score,
   });
 
+  const getBotProfile = (pid: PlayerId): CharacterProfile | undefined => {
+    if (pid === 'south') return undefined;
+    return roamingBots[pid];
+  };
+
+  const isArcadeFinalOver =
+    session.kind === 'arcade' &&
+    (session.stage?.isFullMatch ? phase === 'match_over' : phase === 'round_over');
+
+  const orderedTrick = round.currentTrick;
+
   return (
-    <div className={`batak-shell ${themeClass}`}>
+    <div
+      className={`batak-shell ${themeClass}`}
+      onClickCapture={(e) => {
+        if (!pendingTrick) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-no-collect="true"]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handleCollectTrick();
+      }}
+    >
       <header className="batak-header">
         <div>
           <div className="batak-meta">
+            <span>{activeScene.title}</span>
+            <span>•</span>
             <span>
               {session.kind === 'arcade' && session.stage
                 ? `${session.stage.regionId}. Bölge • ${session.stage.title}`
@@ -404,18 +731,25 @@ function App() {
             </span>
             <span>•</span>
             <span>El {round.trickNumber}/13</span>
-            {session.kind === 'quick' && session.config.endType === 'score' && (
+            {(session.stage?.isFullMatch ||
+              (session.kind === 'quick' && session.config.endType === 'score')) && (
               <>
                 <span>•</span>
                 <span>Hedef: {game.targetScore}</span>
               </>
             )}
           </div>
-          <p className="batak-status">{statusMessage}</p>
+          <p className="batak-status">
+            {isDealing ? 'Kartlar masaya dağıtılıyor...' : statusMessage}
+          </p>
         </div>
 
         <div className="batak-header-actions">
-          <div className="batak-trump-badge">
+          <div
+            className={`batak-trump-badge ${
+              trumpMeta ? (trumpMeta.isRed ? 'active-red' : 'active-dark') : ''
+            }`}
+          >
             Koz:{' '}
             {trumpMeta ? (
               <strong>
@@ -425,7 +759,7 @@ function App() {
               <span>Belirsiz</span>
             )}
           </div>
-          <div className="batak-header-buttons">
+          <div className="batak-header-buttons" data-no-collect="true">
             <button
               type="button"
               onClick={() =>
@@ -450,9 +784,38 @@ function App() {
 
       <main className="batak-main">
         <section className="batak-table">
+          {activeRegion && !tableImgFailed && (
+            <img
+              src={activeRegion.tableImage}
+              alt={activeRegion.name}
+              className="batak-table-bg"
+              onError={() => setTableImgFailed(true)}
+            />
+          )}
+
+          <div className="batak-table-props" aria-hidden="true">
+            {activeScene.props.map((prop) => (
+              <div
+                key={prop.id}
+                className="batak-table-prop"
+                style={{
+                  left: `${prop.x}%`,
+                  top: `${prop.y}%`,
+                  transform: `translate(-50%, -50%) rotate(${prop.rot}deg) scale(${prop.scale ?? 1})`,
+                }}
+              >
+                <span className="batak-table-prop-icon">{prop.icon}</span>
+                <span className="batak-table-prop-label">{prop.label}</span>
+              </div>
+            ))}
+          </div>
+
           <PlayerBadge
             player={players.north}
+            profile={getBotProfile('north')}
             isTurn={
+              !isDealing &&
+              !pendingTrick &&
               phase !== 'round_over' &&
               phase !== 'match_over' &&
               round.turnId === 'north'
@@ -464,7 +827,10 @@ function App() {
           <div className="batak-middle-row">
             <PlayerBadge
               player={players.west}
+              profile={getBotProfile('west')}
               isTurn={
+                !isDealing &&
+                !pendingTrick &&
                 phase !== 'round_over' &&
                 phase !== 'match_over' &&
                 round.turnId === 'west'
@@ -473,16 +839,29 @@ function App() {
               highestBid={round.highestBid}
             />
 
-            <div className="batak-trick-zone">
-              {PLAYER_ORDER.map((pid) => {
-                const play = round.currentTrick.find((t) => t.playerId === pid);
+            <div
+              className={`batak-trick-zone ${
+                pendingTrick ? 'awaiting-collect' : ''
+              }`}
+            >
+              {orderedTrick.map((play, idx) => {
+                const offset =
+                  TRICK_STACK_OFFSETS[idx % TRICK_STACK_OFFSETS.length];
                 return (
-                  <div key={pid} className="batak-trick-slot">
-                    {play ? (
-                      <CardFace card={play.card} />
-                    ) : (
-                      <span>{players[pid].name.split(' ')[0]}</span>
-                    )}
+                  <div
+                    key={`${play.playerId}-${play.card.id}`}
+                    className={`batak-trick-slot from-${play.playerId}`}
+                    style={
+                      {
+                        zIndex: idx + 1,
+                        transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px)) rotate(${offset.rot}deg)`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <CardFace
+                      card={play.card}
+                      isTrump={round.trumpSuit === play.card.suit}
+                    />
                   </div>
                 );
               })}
@@ -490,7 +869,10 @@ function App() {
 
             <PlayerBadge
               player={players.east}
+              profile={getBotProfile('east')}
               isTurn={
+                !isDealing &&
+                !pendingTrick &&
                 phase !== 'round_over' &&
                 phase !== 'match_over' &&
                 round.turnId === 'east'
@@ -500,77 +882,97 @@ function App() {
             />
           </div>
 
-          {phase === 'bidding' && round.turnId === 'south' && (
-            <div className="batak-panel">
-              <span>İhalen (Min {minBid > 13 ? '-' : minBid}):</span>
-              <button
-                type="button"
-                onClick={() => setEngine((prev) => submitBid(prev, 'south', 0))}
-              >
-                Pas
-              </button>
-              {bidOptions.map((bid) => (
+          <div className="batak-table-accessories" aria-hidden="true">
+            <span>{activeScene.clothLabel}</span>
+            {activeRegion?.accessories.map((acc) => (
+              <span key={acc}>{acc}</span>
+            ))}
+          </div>
+
+          {!isDealing &&
+            !pendingTrick &&
+            phase === 'bidding' &&
+            round.turnId === 'south' && (
+              <div className="batak-panel" data-no-collect="true">
+                <span>İhalen (Min {minBid > 13 ? '-' : minBid}):</span>
                 <button
-                  key={bid}
                   type="button"
                   onClick={() =>
-                    setEngine((prev) => submitBid(prev, 'south', bid))
+                    setEngine((prev) => submitBid(prev, 'south', 0))
                   }
                 >
-                  {bid}
+                  Pas
                 </button>
-              ))}
-            </div>
-          )}
+                {bidOptions.map((bid) => (
+                  <button
+                    key={bid}
+                    type="button"
+                    onClick={() =>
+                      setEngine((prev) => submitBid(prev, 'south', bid))
+                    }
+                  >
+                    {bid}
+                  </button>
+                ))}
+              </div>
+            )}
 
-          {phase === 'trump_selection' && round.highestBidderId === 'south' && (
-            <div className="batak-panel">
-              <span>Koz Seç:</span>
-              {(Object.keys(SUIT_META) as Suit[]).map((suit) => (
-                <button
-                  key={suit}
-                  type="button"
-                  onClick={() =>
-                    setEngine((prev) => selectTrump(prev, 'south', suit))
-                  }
-                >
-                  {SUIT_META[suit].symbol} {SUIT_META[suit].label}
+          {!isDealing &&
+            !pendingTrick &&
+            phase === 'trump_selection' &&
+            round.highestBidderId === 'south' && (
+              <div className="batak-panel" data-no-collect="true">
+                <span>Koz Seç:</span>
+                {(Object.keys(SUIT_META) as Suit[]).map((suit) => (
+                  <button
+                    key={suit}
+                    type="button"
+                    onClick={() =>
+                      setEngine((prev) => selectTrump(prev, 'south', suit))
+                    }
+                  >
+                    {SUIT_META[suit].symbol} {SUIT_META[suit].label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+          {session.kind === 'arcade' &&
+            session.stage?.isFullMatch &&
+            phase === 'round_over' && (
+              <div className="batak-panel" data-no-collect="true">
+                <div>
+                  <strong>
+                    Tur {round.roundNumber} Bitti • Puanın: {humanPlayer.score}/
+                    {game.targetScore}
+                  </strong>
+                </div>
+                <button type="button" onClick={handleNextRound}>
+                  Sonraki Tur
                 </button>
-              ))}
-            </div>
-          )}
+              </div>
+            )}
 
-          {(phase === 'round_over' || phase === 'match_over') && (
-            <div className="batak-panel">
+          {(isArcadeFinalOver ||
+            (session.kind === 'quick' &&
+              (phase === 'round_over' || phase === 'match_over'))) && (
+            <div className="batak-panel" data-no-collect="true">
               <div>
                 <strong>
                   {session.kind === 'arcade'
-                    ? `Kazandığın Yıldız: ${'★'.repeat(earnedStageStars ?? 0)}${'☆'.repeat(3 - (earnedStageStars ?? 0))} (${humanPlayer.tricksWon} el)`
+                    ? `Kazandığın Yıldız: ${'★'.repeat(earnedStageStars ?? 0)}${'☆'.repeat(3 - (earnedStageStars ?? 0))} (${humanPlayer.score} puan)`
                     : phase === 'match_over'
                       ? 'Maç Tamamlandı'
                       : `Tur ${round.roundNumber} Özeti`}
                 </strong>
-                {session.kind === 'arcade' && session.stage && (
-                  <div className="batak-deltas">
-                    <span>
-                      {
-                        evaluateArcadeMission(
-                          session.stage,
-                          humanPlayer.tricksWon,
-                          humanPlayer.score,
-                          trumpBroken,
-                        ).summary
-                      }
-                    </span>
-                  </div>
-                )}
                 {lastRoundDeltas && (
                   <div className="batak-deltas">
                     {PLAYER_ORDER.map((id) => {
                       const d = lastRoundDeltas[id];
                       return (
                         <span key={id}>
-                          {players[id].name.split(' ')[0]}: {d >= 0 ? `+${d}` : d}
+                          {players[id].name.split(' ')[0]}:{' '}
+                          {d >= 0 ? `+${d}` : d}
                         </span>
                       );
                     })}
@@ -602,6 +1004,7 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Skor Tablosu"
+          data-no-collect="true"
           onClick={() => setIsScoreDrawerOpen(false)}
         >
           <aside className="batak-drawer" onClick={(e) => e.stopPropagation()}>
@@ -615,26 +1018,27 @@ function App() {
               </button>
             </div>
 
-            {session.kind === 'quick' && session.config.mode === 'paired_auction' && (
-              <div className="batak-stats-grid">
-                <div>
-                  <span>Sen + Kuzey</span>
-                  <strong>{teamScores.ns}</strong>
+            {session.kind === 'quick' &&
+              session.config.mode === 'paired_auction' && (
+                <div className="batak-stats-grid">
+                  <div>
+                    <span>Sen + Kuzey</span>
+                    <strong>{teamScores.ns}</strong>
+                  </div>
+                  <div>
+                    <span>Doğu + Batı</span>
+                    <strong>{teamScores.ew}</strong>
+                  </div>
+                  <div>
+                    <span>Hedef</span>
+                    <strong>
+                      {session.config.endType === 'score'
+                        ? game.targetScore
+                        : `${session.config.maxRounds} El`}
+                    </strong>
+                  </div>
                 </div>
-                <div>
-                  <span>Doğu + Batı</span>
-                  <strong>{teamScores.ew}</strong>
-                </div>
-                <div>
-                  <span>Hedef</span>
-                  <strong>
-                    {session.config.endType === 'score'
-                      ? game.targetScore
-                      : `${session.config.maxRounds} El`}
-                  </strong>
-                </div>
-              </div>
-            )}
+              )}
 
             <table>
               <thead>
@@ -655,7 +1059,9 @@ function App() {
                         {p.name.split(' ')[0]}
                         {isBidder && ' ★'}
                       </td>
-                      <td>{p.bid === null ? '-' : p.bid === 0 ? 'Pas' : p.bid}</td>
+                      <td>
+                        {p.bid === null ? '-' : p.bid === 0 ? 'Pas' : p.bid}
+                      </td>
                       <td>{p.tricksWon}</td>
                       <td>{p.score}</td>
                     </tr>
@@ -685,37 +1091,65 @@ function App() {
       <footer className="batak-hand-area">
         <div className="batak-hand-info">
           <span>
-            Elin ({humanPlayer.hand.length} kart) — Aldığın el:{' '}
+            Elin ({humanPlayer.hand.length} kart) — El:{' '}
             <strong>{humanPlayer.tricksWon}</strong>
             {round.highestBidderId === 'south' && ` / Hedef: ${round.highestBid}`}
           </span>
-          {phase === 'playing' && round.turnId === 'south' && (
-            <strong>Sıra sende: Geçerli bir kart seç</strong>
-          )}
+          {!isDealing &&
+            !pendingTrick &&
+            phase === 'playing' &&
+            round.turnId === 'south' && <strong>Sıra sende</strong>}
         </div>
 
-        <div className="batak-hand-cards">
-          {humanPlayer.hand.map((card) => {
+        <div className={`batak-hand-cards ${isDealing ? 'dealing' : ''}`}>
+          {humanPlayer.hand.map((card, idx) => {
             const isPlayable =
+              !isDealing &&
+              !pendingTrick &&
               phase === 'playing' &&
               round.turnId === 'south' &&
               validCardIds.has(card.id);
             const dimmed =
-              phase === 'playing' && round.turnId === 'south' && !isPlayable;
+              !isDealing &&
+              !pendingTrick &&
+              phase === 'playing' &&
+              round.turnId === 'south' &&
+              !isPlayable;
+            const centerIdx = (humanPlayer.hand.length - 1) / 2;
+            const offset = idx - centerIdx;
+            const fanRotate = offset * 1.15;
+            const fanLift = Math.abs(offset) * 0.85;
 
             return (
               <button
                 key={card.id}
                 type="button"
-                disabled={!isPlayable}
-                onClick={() =>
-                  setEngine((prev) => playCard(prev, 'south', card.id))
+                aria-disabled={!isPlayable && !pendingTrick}
+                onClick={() => {
+                  if (pendingTrick) {
+                    handleCollectTrick();
+                    return;
+                  }
+                  if (!isPlayable) return;
+                  setEngine((prev) =>
+                    playCard(prev, 'south', card.id, false, activeMode),
+                  );
+                }}
+                style={
+                  {
+                    '--fan-rot': `${fanRotate}deg`,
+                    '--fan-y': `${fanLift}px`,
+                    '--deal-delay': `${idx * 45}ms`,
+                  } as React.CSSProperties
                 }
-                className={`batak-card-btn ${isPlayable ? 'playable' : ''} ${
-                  dimmed ? 'dimmed' : ''
-                }`}
+                className={`batak-card-btn fanned ${
+                  isPlayable ? 'playable' : ''
+                } ${dimmed ? 'dimmed' : ''}`}
               >
-                <CardFace card={card} />
+                <CardFace
+                  card={card}
+                  isTrump={round.trumpSuit === card.suit}
+                />
               </button>
             );
           })}
@@ -727,40 +1161,114 @@ function App() {
 
 function PlayerBadge({
   player,
+  profile,
   isTurn,
   isBidder,
   highestBid,
 }: {
   player: { name: string; score: number; tricksWon: number; bid: number | null };
+  profile?: CharacterProfile;
   isTurn: boolean;
   isBidder: boolean;
   highestBid: number;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const shortName = player.name.split(' ')[0];
+  const initial = shortName.charAt(0).toUpperCase();
+
   return (
-    <div className={`batak-player ${isTurn ? 'active-turn' : ''}`}>
+    <div
+      className={`batak-player ${isTurn ? 'active-turn' : ''}`}
+      style={
+        profile ? { borderColor: `${profile.accent}66` } : undefined
+      }
+    >
       <div className="batak-player-top">
-        <span>{player.name.split(' ')[0]}</span>
+        {profile?.avatarSrc && !imgFailed ? (
+          <img
+            src={profile.avatarSrc}
+            alt={shortName}
+            className="player-badge-avatar"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <span
+            className="player-badge-monogram"
+            style={
+              profile ? { backgroundColor: profile.accent } : undefined
+            }
+          >
+            {initial}
+          </span>
+        )}
+        <span>{shortName}</span>
         {isBidder && <span>★{highestBid}</span>}
       </div>
       <div className="batak-player-sub">
         El: {player.tricksWon} • Puan: {player.score}
       </div>
+      {profile && <div className="batak-player-role">{profile.role}</div>}
     </div>
   );
 }
 
-function CardFace({ card }: { card: Card }) {
+function CardFace({
+  card,
+  isTrump = false,
+}: {
+  card: Card;
+  isTrump?: boolean;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
   const meta = SUIT_META[card.suit];
+  const rankLabel = formatRank(card.rank);
+  const courtSrc = getCourtImagePath(card);
+  const pips = PIP_LAYOUTS[card.rank];
+
   return (
-    <div className={`batak-card ${meta.isRed ? 'red' : 'black'}`}>
+    <div
+      className={`batak-card ${meta.isRed ? 'red' : 'black'} ${
+        isTrump ? 'is-trump' : ''
+      }`}
+    >
       <div className="batak-card-corner">
-        {formatRank(card.rank)}
-        {meta.symbol}
+        <span>{rankLabel}</span>
+        <span>{meta.symbol}</span>
       </div>
-      <div className="batak-card-center">{meta.symbol}</div>
+
+      {courtSrc && !imgFailed ? (
+        <div className="batak-card-court">
+          <img
+            src={courtSrc}
+            alt={`${rankLabel} ${meta.label}`}
+            onError={() => setImgFailed(true)}
+          />
+        </div>
+      ) : pips ? (
+        <div className="batak-card-pips" aria-hidden="true">
+          {pips.map((pip, i) => (
+            <span
+              key={i}
+              className="batak-pip"
+              style={{
+                left: `${pip.x}%`,
+                top: `${pip.y}%`,
+                transform: `translate(-50%, -50%) ${
+                  pip.invert ? 'rotate(180deg)' : ''
+                }`,
+              }}
+            >
+              {meta.symbol}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div className="batak-card-center ace">{meta.symbol}</div>
+      )}
+
       <div className="batak-card-corner bottom">
-        {formatRank(card.rank)}
-        {meta.symbol}
+        <span>{rankLabel}</span>
+        <span>{meta.symbol}</span>
       </div>
     </div>
   );

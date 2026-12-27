@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ARCADE_REGIONS,
+  STAGES_PER_REGION,
   type ArcadeStage,
   type GameModeType,
 } from '../data/arcade';
@@ -9,9 +10,14 @@ import {
   getAvailableStars,
   getTotalEarnedStars,
   loadLeaderboard,
+  loadLeaderboardRemote,
+  signInWithEmail,
+  signUpWithEmail,
   type ArcadeProgress,
+  type LeaderboardEntry,
   type UserProfile,
 } from '../engine/account';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 export interface QuickMatchConfig {
   mode: GameModeType;
@@ -26,29 +32,63 @@ interface AuthScreenProps {
 
 export function AuthScreen({ onLogin }: AuthScreenProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = username.trim();
-    if (clean.length < 2) {
+    const cleanEmail = email.trim();
+    const cleanName = username.trim();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Geçerli bir e-posta adresi gir.');
+      return;
+    }
+    if (tab === 'register' && cleanName.length < 2) {
       setError('Kullanıcı adı en az 2 karakter olmalı.');
       return;
     }
-    if (password.length < 3) {
-      setError('Şifre en az 3 karakter olmalı.');
+    if (password.length < 6) {
+      setError('Şifre en az 6 karakter olmalı.');
       return;
     }
+
+    if (!isSupabaseConfigured) {
+      setError('Supabase yapılandırılmamış; misafir girişini kullanabilirsin.');
+      return;
+    }
+
+    setSubmitting(true);
     setError('');
-    onLogin({ username: clean, isGuest: false });
+
+    const result =
+      tab === 'login'
+        ? await signInWithEmail(cleanEmail, password)
+        : await signUpWithEmail(
+            cleanEmail,
+            password,
+            cleanName || cleanEmail.split('@')[0],
+          );
+
+    setSubmitting(false);
+
+    if (!result.ok || !result.user) {
+      setError(result.error ?? 'İşlem başarısız oldu.');
+      return;
+    }
+
+    onLogin(result.user);
   };
 
   return (
     <div className="lobby-card">
       <div className="lobby-brand">
-        <span className="lobby-badge">PWA • OFFLINE</span>
+        <span className="lobby-badge">
+          {isSupabaseConfigured ? 'PWA • BULUT' : 'PWA • OFFLINE'}
+        </span>
         <h1>Batak Arena</h1>
         <p>Üye girişi yap ve Arcade bulmacalarında ilerle ya da Hızlı Oyun aç.</p>
       </div>
@@ -78,15 +118,27 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
 
       <form className="lobby-form" onSubmit={handleSubmit}>
         <label>
-          Kullanıcı Adı
+          E-posta
           <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="ör. Arif"
-            autoComplete="username"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="ornek@mail.com"
+            autoComplete="email"
           />
         </label>
+        {tab === 'register' && (
+          <label>
+            Kullanıcı Adı
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="ör. Arif"
+              autoComplete="username"
+            />
+          </label>
+        )}
         <label>
           Şifre
           <input
@@ -98,8 +150,16 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
           />
         </label>
         {error && <p className="lobby-error">{error}</p>}
-        <button type="submit" className="lobby-primary-btn">
-          {tab === 'login' ? 'Giriş Yap' : 'Kayıt Ol ve Başla'}
+        <button
+          type="submit"
+          className="lobby-primary-btn"
+          disabled={submitting}
+        >
+          {submitting
+            ? 'Bekleniyor...'
+            : tab === 'login'
+              ? 'Giriş Yap'
+              : 'Kayıt Ol ve Başla'}
         </button>
       </form>
 
@@ -180,7 +240,7 @@ export function LobbyScreen({
         <button type="button" className="lobby-mode-card" onClick={onOpenArcade}>
           <div>
             <strong>Arcade Mode</strong>
-            <p>Bölgeler, 30 masalık sabit el bulmacaları, 1–3 yıldız ve Top 10.</p>
+            <p>Öğrenci Evi, Mahalle Kahvesi, Las Vegas haritası ve Top 10.</p>
           </div>
           <span>→</span>
         </button>
@@ -213,8 +273,14 @@ interface StarShopScreenProps {
   user: UserProfile;
   progress: ArcadeProgress;
   onBack: () => void;
-  onSelectTheme: (themeId: (typeof TABLE_THEMES)[number]['id'], cost: number) => void;
-  onSelectBadge: (badgeId: (typeof PROFILE_BADGES)[number]['id'], cost: number) => void;
+  onSelectTheme: (
+    themeId: (typeof TABLE_THEMES)[number]['id'],
+    cost: number,
+  ) => void;
+  onSelectBadge: (
+    badgeId: (typeof PROFILE_BADGES)[number]['id'],
+    cost: number,
+  ) => void;
   feedback: string;
 }
 
@@ -241,7 +307,13 @@ export function StarShopScreen({
       </div>
 
       {feedback && (
-        <div className={feedback.startsWith('Yetersiz') || feedback.startsWith('Misafir') ? 'lobby-error' : 'lobby-notice'}>
+        <div
+          className={
+            feedback.startsWith('Yetersiz') || feedback.startsWith('Misafir')
+              ? 'lobby-error'
+              : 'lobby-notice'
+          }
+        >
           {feedback}
         </div>
       )}
@@ -312,6 +384,25 @@ interface ArcadeMapScreenProps {
   onStartStage: (stage: ArcadeStage, globalIndex: number) => void;
 }
 
+function BotAvatar({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="bot-avatar-fallback" aria-hidden="true">
+        {name.slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={name}
+      className="bot-avatar-img"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function ArcadeMapScreen({
   user,
   progress,
@@ -319,20 +410,76 @@ export function ArcadeMapScreen({
   onStartStage,
 }: ArcadeMapScreenProps) {
   const [selectedRegionId, setSelectedRegionId] = useState(1);
+  const [selectedStage, setSelectedStage] = useState<{
+    stage: ArcadeStage;
+    globalIndex: number;
+  } | null>(null);
+  const [mapImgFailed, setMapImgFailed] = useState(false);
   const [leaderboardStage, setLeaderboardStage] = useState<ArcadeStage | null>(
     null,
   );
+  const [top10, setTop10] = useState<LeaderboardEntry[]>([]);
+  const [loadingTop10, setLoadingTop10] = useState(false);
 
   const region =
     ARCADE_REGIONS.find((r) => r.id === selectedRegionId) ?? ARCADE_REGIONS[0];
 
   const isRegionUnlocked = (regionId: number) => {
     if (regionId === 1) return true;
-    return progress.unlockedStageIndex >= 30;
+    if (regionId === 2) return progress.unlockedStageIndex >= STAGES_PER_REGION;
+    return progress.unlockedStageIndex >= STAGES_PER_REGION * 2;
   };
 
-  const regionOffset = (region.id - 1) * 30;
-  const top10 = leaderboardStage ? loadLeaderboard(leaderboardStage.id) : [];
+  const regionOffset = (region.id - 1) * STAGES_PER_REGION;
+
+  const { routePoints, progressPoints } = useMemo(() => {
+    const pts = region.stages.map((s) => `${s.mapCoords.x * 10},${s.mapCoords.y * 6}`);
+    const unlockedCount = region.stages.filter((_, idx) =>
+      user.isGuest ? true : regionOffset + idx <= progress.unlockedStageIndex,
+    ).length;
+
+    return {
+      routePoints: pts.join(' '),
+      progressPoints: pts.slice(0, Math.max(1, unlockedCount)).join(' '),
+    };
+  }, [region, regionOffset, user.isGuest, progress.unlockedStageIndex]);
+
+  useEffect(() => {
+    setMapImgFailed(false);
+    const firstUnlockedIdx = region.stages.findIndex(
+      (_, idx) =>
+        user.isGuest || regionOffset + idx <= progress.unlockedStageIndex,
+    );
+    const idx = firstUnlockedIdx >= 0 ? firstUnlockedIdx : 0;
+    setSelectedStage({
+      stage: region.stages[idx],
+      globalIndex: regionOffset + idx,
+    });
+  }, [region, regionOffset, user.isGuest, progress.unlockedStageIndex]);
+
+  useEffect(() => {
+    if (!leaderboardStage) {
+      setTop10([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingTop10(true);
+    setTop10(loadLeaderboard(leaderboardStage.id));
+
+    void loadLeaderboardRemote(leaderboardStage.id).then((remoteList) => {
+      if (!cancelled) {
+        setTop10(remoteList);
+        setLoadingTop10(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [leaderboardStage]);
+
+  const botList = [region.bots.west, region.bots.north, region.bots.east];
 
   return (
     <div className="lobby-card wide">
@@ -349,6 +496,7 @@ export function ArcadeMapScreen({
       <div className="lobby-region-tabs">
         {ARCADE_REGIONS.map((reg) => {
           const unlocked = isRegionUnlocked(reg.id);
+          const shortTitle = reg.name.split(': ')[1] ?? `${reg.id}. Bölge`;
           return (
             <button
               key={reg.id}
@@ -357,7 +505,7 @@ export function ArcadeMapScreen({
               className={reg.id === selectedRegionId ? 'active' : ''}
               onClick={() => setSelectedRegionId(reg.id)}
             >
-              {unlocked ? `${reg.id}. Bölge` : `${reg.id}. Bölge (Kilitli)`}
+              {unlocked ? `${reg.id}. ${shortTitle}` : `${reg.id}. Bölge (Kilitli)`}
             </button>
           );
         })}
@@ -367,45 +515,114 @@ export function ArcadeMapScreen({
         <strong>{region.name}</strong> — {region.description}
       </p>
 
-      <div className="arcade-grid">
+      <div className={`arcade-map-canvas region-${region.themeKey}`}>
+        {!mapImgFailed && (
+          <img
+            src={region.mapImage}
+            alt={region.name}
+            className="arcade-map-bg"
+            onError={() => setMapImgFailed(true)}
+          />
+        )}
+        <div className="arcade-map-scrim" />
+
+        <svg
+          className="arcade-map-route"
+          viewBox="0 0 1000 600"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <polyline className="route-track" points={routePoints} />
+          <polyline className="route-progress" points={progressPoints} />
+        </svg>
+
         {region.stages.map((stage, idx) => {
           const globalIndex = regionOffset + idx;
           const unlocked =
             user.isGuest || globalIndex <= progress.unlockedStageIndex;
           const rec = progress.stages[stage.id];
           const stars = rec?.stars ?? 0;
+          const isSelected = selectedStage?.stage.id === stage.id;
 
           return (
-            <div
+            <button
               key={stage.id}
-              className={`arcade-tile ${unlocked ? 'unlocked' : 'locked'}`}
+              type="button"
+              disabled={!unlocked}
+              style={{
+                left: `${stage.mapCoords.x}%`,
+                top: `${stage.mapCoords.y}%`,
+              }}
+              className={`map-table-node ${unlocked ? 'unlocked' : 'locked'} ${
+                isSelected ? 'selected' : ''
+              } ${stars > 0 ? 'cleared' : ''}`}
+              onClick={() => setSelectedStage({ stage, globalIndex })}
+              title={`${stage.title} • Hedef: ${stage.starTargets.join('/')}`}
             >
-              <button
-                type="button"
-                disabled={!unlocked}
-                className="arcade-tile-main"
-                onClick={() => onStartStage(stage, globalIndex)}
-              >
-                <span className="arcade-num">M{stage.tableNumber}</span>
-                <span className="arcade-stars">
-                  {'★'.repeat(stars)}
-                  {'☆'.repeat(3 - stars)}
-                </span>
-                <span className="arcade-target">
-                  Hedef: {stage.starTargets[0]}/{stage.starTargets[1]}/{stage.starTargets[2]}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="arcade-top-btn"
-                onClick={() => setLeaderboardStage(stage)}
-                aria-label={`${stage.title} Top 10`}
-              >
-                Top 10
-              </button>
-            </div>
+              <span className="map-node-num">{stage.tableNumber}</span>
+              <span className="map-node-stars">
+                {stars > 0 ? '★'.repeat(stars) : unlocked ? '•' : '🔒'}
+              </span>
+            </button>
           );
         })}
+      </div>
+
+      {selectedStage && (
+        <div className="map-stage-sheet">
+          <div className="map-stage-info">
+            <div>
+              <strong>
+                {region.name.split(': ')[1]} — {selectedStage.stage.title}
+              </strong>
+              <p>{selectedStage.stage.missionLabel}</p>
+            </div>
+            <span className="map-stage-targets">
+              ★ {selectedStage.stage.starTargets[0]}/
+              {selectedStage.stage.starTargets[1]}/
+              {selectedStage.stage.starTargets[2]}
+            </span>
+          </div>
+          <div className="map-stage-actions">
+            <button
+              type="button"
+              className="lobby-ghost-btn"
+              onClick={() => setLeaderboardStage(selectedStage.stage)}
+            >
+              Top 10
+            </button>
+            <button
+              type="button"
+              className="lobby-primary-btn"
+              onClick={() =>
+                onStartStage(selectedStage.stage, selectedStage.globalIndex)
+              }
+            >
+              Masaya Otur
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="region-atmosphere-strip">
+        <div className="region-accessories">
+          {region.accessories.map((item) => (
+            <span key={item} className="accessory-chip">
+              {item}
+            </span>
+          ))}
+        </div>
+        <div className="region-bots-row">
+          {botList.map((bot) => (
+            <div key={bot.id} className="region-bot-card">
+              <BotAvatar src={bot.avatarSrc} name={bot.name} />
+              <div>
+                <strong>{bot.name}</strong>
+                <span>{bot.role}</span>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {leaderboardStage && (
@@ -416,13 +633,16 @@ export function ArcadeMapScreen({
           <div className="batak-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="batak-drawer-head">
               <h2>
-                {leaderboardStage.regionId}. Bölge — {leaderboardStage.title} Top 10
+                {leaderboardStage.regionId}. Bölge — {leaderboardStage.title} Top
+                10
               </h2>
               <button type="button" onClick={() => setLeaderboardStage(null)}>
                 Kapat
               </button>
             </div>
-            {top10.length === 0 ? (
+            {loadingTop10 && top10.length === 0 ? (
+              <p className="lobby-desc">Liderlik tablosu yükleniyor...</p>
+            ) : top10.length === 0 ? (
               <p className="lobby-desc">Bu masa için henüz kayıtlı rekor yok.</p>
             ) : (
               <table>

@@ -20,9 +20,19 @@ import {
   isValidMove,
 } from './rules';
 import { chooseBotBid, chooseBotCard, chooseBotTrump } from './bot';
-import { chooseBotCardForMode } from './matchModes';
+import {
+  calculatePairedRoundDeltas,
+  chooseBotCardForMode,
+  getTeamScores,
+} from './matchModes';
 
 export const PLAYER_ORDER: readonly PlayerId[] = ['south', 'west', 'north', 'east'];
+
+export interface PendingTrick {
+  winnerId: PlayerId;
+  cards: Array<{ playerId: PlayerId; card: Card }>;
+  isLastTrickOfRound: boolean;
+}
 
 export interface EngineState {
   game: GameState;
@@ -31,6 +41,7 @@ export interface EngineState {
   consecutivePasses: number;
   lastTrickWinnerId: PlayerId | null;
   lastRoundDeltas: Record<PlayerId, number> | null;
+  pendingTrick: PendingTrick | null;
   statusMessage: string;
 }
 
@@ -98,7 +109,7 @@ function createRoundState(
 }
 
 /**
-- Yeni bir maç başlatır ve ilk eli dağıtır.
+ * Yeni bir maç başlatır ve ilk eli dağıtır.
  */
 export function createMatch(
   targetScore = 51,
@@ -124,12 +135,13 @@ export function createMatch(
     consecutivePasses: 0,
     lastTrickWinnerId: null,
     lastRoundDeltas: null,
+    pendingTrick: null,
     statusMessage: `Tur 1: İhale sırası ${dealtPlayers[round.turnId].name} oyuncusunda.`,
   };
 }
 
 /**
-- İhale teklifi (0 = pas, 5..13 = ihale) işler.
+ * İhale teklifi (0 = pas, 5..13 = ihale) işler.
  */
 export function submitBid(
   engine: EngineState,
@@ -161,7 +173,7 @@ export function submitBid(
   const bidHistory = [...round.bidHistory, { playerId, amount }];
   const actorName = players[playerId].name;
 
-  // 1) Herkes pas dediyse (4 ardışık pas ve hiç ihale yoksa) -> yeniden dağıt
+  // 1) Herkes pas dediyse -> yeniden dağıt
   if (nextPasses >= 4 && nextHighestBidderId === null) {
     const nextDealer = getNextPlayerId(PLAYER_ORDER, round.dealerId, 1);
     const redealt = dealCards(players, PLAYER_ORDER, nextDealer, rng);
@@ -178,13 +190,13 @@ export function submitBid(
       consecutivePasses: 0,
       lastTrickWinnerId: null,
       lastRoundDeltas: null,
+      pendingTrick: null,
       statusMessage: 'Herkes pas dedi. Dağıtıcı değişti ve kartlar yeniden dağıtıldı.',
     };
   }
 
-  // 2) Bir ihale açıldıktan sonra diğer 3 oyuncu pas dediyse -> ihale biter, koz seçimine geç
-  const biddingFinished =
-    nextHighestBidderId !== null && nextPasses >= 3;
+  // 2) İhale bitti -> koz seçimi
+  const biddingFinished = nextHighestBidderId !== null && nextPasses >= 3;
 
   if (biddingFinished) {
     const winner = updatedPlayers[nextHighestBidderId];
@@ -206,6 +218,7 @@ export function submitBid(
       consecutivePasses: 0,
       lastTrickWinnerId: null,
       lastRoundDeltas: null,
+      pendingTrick: null,
       statusMessage: `${winner.name} ihaleyi ${nextHighestBid} ile aldı. Koz seçimi bekleniyor.`,
     };
   }
@@ -213,6 +226,7 @@ export function submitBid(
   // 3) İhale devam ediyor
   const nextTurnId = getNextPlayerId(PLAYER_ORDER, playerId, 1);
   return {
+    ...engine,
     game: {
       ...game,
       players: updatedPlayers,
@@ -224,11 +238,7 @@ export function submitBid(
         bidHistory,
       },
     },
-    trumpBroken: false,
-    playedCardsHistory: engine.playedCardsHistory,
     consecutivePasses: nextPasses,
-    lastTrickWinnerId: engine.lastTrickWinnerId,
-    lastRoundDeltas: engine.lastRoundDeltas,
     statusMessage: isPass
       ? `${actorName} pas dedi.`
       : `${actorName} ${amount} ihale verdi.`,
@@ -236,7 +246,7 @@ export function submitBid(
 }
 
 /**
-- İhaleyi kazanan oyuncunun koz rengini seçmesini sağlar ve 1. ele geçer.
+ * İhaleyi kazanan oyuncunun koz rengini seçmesini sağlar ve 1. ele geçer.
  */
 export function selectTrump(
   engine: EngineState,
@@ -276,22 +286,26 @@ export function selectTrump(
     consecutivePasses: 0,
     lastTrickWinnerId: null,
     lastRoundDeltas: null,
+    pendingTrick: null,
     statusMessage: `Koz seçildi: ${trumpSuit}. İlk eli ${players[playerId].name} açıyor.`,
   };
 }
 
 /**
-- Oyuncunun elinden bir kart oynar; el (4 kart) tamamlanırsa kazananı yazar ve turu/maçı kontrol eder.
+ * Oyuncunun elinden bir kart oynar. 4. kart düştüğünde eli hemen toplamaz;
+ * oyuncunun son kartı görüp tıklayarak toplaması için pendingTrick oluşturur.
  */
 export function playCard(
   engine: EngineState,
   playerId: PlayerId,
   cardId: string,
-  zeroTrickPenalty = false,
+  _zeroTrickPenalty = false,
+  _mode: GameModeType = 'single_auction',
 ): EngineState {
-  const { game } = engine;
+  const { game, pendingTrick } = engine;
   const { round, players } = game;
 
+  if (pendingTrick) return engine;
   if (game.phase !== 'playing') return engine;
   if (round.turnId !== playerId) return engine;
   if (!round.trumpSuit) return engine;
@@ -325,7 +339,6 @@ export function playCard(
     },
   };
 
-  // El henüz tamamlanmadı (4 karttan az)
   if (nextTrick.length < 4) {
     const nextTurnId = getNextPlayerId(PLAYER_ORDER, playerId, 1);
     return {
@@ -345,39 +358,108 @@ export function playCard(
     };
   }
 
-  // El tamamlandı -> kazananı belirle
   const winnerId = getTrickWinner(nextTrick, round.trumpSuit)!;
-  const winner = updatedPlayers[winnerId];
-  updatedPlayers[winnerId] = {
-    ...winner,
-    tricksWon: winner.tricksWon + 1,
+  const winnerName = updatedPlayers[winnerId].name;
+  const isLastTrickOfRound = round.trickNumber >= 13;
+
+  return {
+    ...engine,
+    trumpBroken: nextTrumpBroken,
+    game: {
+      ...game,
+      players: updatedPlayers,
+      round: {
+        ...round,
+        leadSuit: nextLeadSuit,
+        currentTrick: nextTrick,
+      },
+    },
+    pendingTrick: {
+      winnerId,
+      cards: nextTrick,
+      isLastTrickOfRound,
+    },
+    statusMessage: isLastTrickOfRound
+      ? `Son eli ${winnerName} aldı. Tur özetini görmek için masaya dokun.`
+      : `Eli ${winnerName} aldı. Yeni ele geçmek için masaya dokun.`,
+  };
+}
+
+/**
+ * Masada bekleyen 4 kartlık eli toplar, kazananın el sayısını günceller ve
+ * gerekiyorsa tur sonu puanlamasını uygular.
+ */
+export function collectPendingTrick(
+  engine: EngineState,
+  zeroTrickPenalty = false,
+  mode: GameModeType = 'single_auction',
+): EngineState {
+  const { pendingTrick, game } = engine;
+  if (!pendingTrick) return engine;
+
+  const { round, players } = game;
+  const winnerId = pendingTrick.winnerId;
+  const winner = players[winnerId];
+
+  const updatedPlayers: Record<PlayerId, Player> = {
+    ...players,
+    [winnerId]: {
+      ...winner,
+      tricksWon: winner.tricksWon + 1,
+    },
   };
 
   const nextHistory = [
     ...engine.playedCardsHistory,
-    ...nextTrick.map((p) => p.card),
+    ...pendingTrick.cards.map((p) => p.card),
   ];
 
-  // 13. el bittiyse -> tur sonu puanlaması
-  if (round.trickNumber >= 13) {
+  if (pendingTrick.isLastTrickOfRound) {
     const bidderId = round.highestBidderId!;
-    const deltas = {} as Record<PlayerId, number>;
-    let matchOver = false;
+    const deltas =
+      mode === 'paired_auction'
+        ? calculatePairedRoundDeltas(
+            updatedPlayers,
+            bidderId,
+            round.highestBid,
+            zeroTrickPenalty,
+          )
+        : (Object.fromEntries(
+            PLAYER_ORDER.map((id) => [
+              id,
+              calculateRoundScoreDelta(
+                updatedPlayers[id],
+                bidderId,
+                round.highestBid,
+                zeroTrickPenalty,
+              ),
+            ]),
+          ) as Record<PlayerId, number>);
 
+    let matchOver = false;
     for (const id of PLAYER_ORDER) {
-      const delta = calculateRoundScoreDelta(
-        updatedPlayers[id],
-        bidderId,
-        round.highestBid,
-        zeroTrickPenalty,
-      );
-      deltas[id] = delta;
+      const delta = deltas[id];
       const newScore = updatedPlayers[id].score + delta;
       updatedPlayers[id] = {
         ...updatedPlayers[id],
         score: newScore,
       };
-      if (newScore >= game.targetScore) {
+      if (mode !== 'paired_auction' && newScore >= game.targetScore) {
+        matchOver = true;
+      }
+    }
+
+    if (mode === 'paired_auction') {
+      const teamScores = getTeamScores({
+        south: updatedPlayers.south.score,
+        north: updatedPlayers.north.score,
+        west: updatedPlayers.west.score,
+        east: updatedPlayers.east.score,
+      });
+      if (
+        teamScores.ns >= game.targetScore ||
+        teamScores.ew >= game.targetScore
+      ) {
         matchOver = true;
       }
     }
@@ -389,22 +471,22 @@ export function playCard(
         phase: matchOver ? 'match_over' : 'round_over',
         round: {
           ...round,
-          currentTrick: nextTrick,
-          leadSuit: nextLeadSuit,
+          currentTrick: [],
+          leadSuit: null,
         },
       },
-      trumpBroken: nextTrumpBroken,
+      trumpBroken: engine.trumpBroken,
       playedCardsHistory: nextHistory,
       consecutivePasses: 0,
       lastTrickWinnerId: winnerId,
       lastRoundDeltas: deltas,
+      pendingTrick: null,
       statusMessage: matchOver
         ? `Maç bitti! ${winner.name} son eli aldı.`
         : `Tur ${round.roundNumber} bitti! Son eli ${winner.name} aldı.`,
     };
   }
 
-  // Yeni ele (trickNumber + 1) geç
   return {
     game: {
       ...game,
@@ -417,17 +499,18 @@ export function playCard(
         trickNumber: round.trickNumber + 1,
       },
     },
-    trumpBroken: nextTrumpBroken,
+    trumpBroken: engine.trumpBroken,
     playedCardsHistory: nextHistory,
     consecutivePasses: 0,
     lastTrickWinnerId: winnerId,
     lastRoundDeltas: engine.lastRoundDeltas,
+    pendingTrick: null,
     statusMessage: `Eli ${winner.name} aldı. ${round.trickNumber + 1}. el başlıyor.`,
   };
 }
 
 /**
-- Tur sonu ekranından sonra bir sonraki tura geçer.
+ * Tur sonu ekranından sonra bir sonraki tura geçer.
  */
 export function startNextRound(
   engine: EngineState,
@@ -456,13 +539,13 @@ export function startNextRound(
     consecutivePasses: 0,
     lastTrickWinnerId: null,
     lastRoundDeltas: null,
+    pendingTrick: null,
     statusMessage: `Tur ${nextRoundNumber} başladı. İhale sırası ${dealt[nextRound.turnId].name} oyuncusunda.`,
   };
 }
 
 /**
-- Sıradaki oyuncu botsa tek bir bot hamlesi (ihale, koz seçimi veya kart atma) çalıştırır.
-- UI tarafında setTimeout ile çağırarak masada tempo yaratabilirsin.
+ * Sıradaki oyuncu botsa tek bir bot hamlesi çalıştırır.
  */
 export function stepBotTurn(
   engine: EngineState,
@@ -471,6 +554,8 @@ export function stepBotTurn(
   zeroTrickPenalty = false,
   rng: () => number = Math.random,
 ): EngineState {
+  if (engine.pendingTrick) return engine;
+
   const { game } = engine;
   const actor = game.players[game.round.turnId];
 
@@ -503,7 +588,7 @@ export function stepBotTurn(
       baseCard,
       rng,
     );
-    return playCard(engine, actor.id, chosenCard.id, zeroTrickPenalty);
+    return playCard(engine, actor.id, chosenCard.id, zeroTrickPenalty, mode);
   }
 
   return engine;
