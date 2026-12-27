@@ -93,11 +93,8 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
   return (
     <div className="lobby-card">
       <div className="lobby-brand">
-        <span className="lobby-badge">
-          {isSupabaseConfigured ? 'PWA • BULUT' : 'PWA • OFFLINE'}
-        </span>
         <h1>Batak Arena</h1>
-        <p>Üye girişi yap ve Arcade bulmacalarında ilerle ya da Hızlı Oyun aç.</p>
+        <p>Arcade bulmacalarında ilerle veya Hızlı Oyun aç.</p>
       </div>
 
       <div className="lobby-tabs">
@@ -177,7 +174,7 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
         className="lobby-secondary-btn"
         onClick={() => onLogin({ username: 'Misafir', isGuest: true })}
       >
-        Misafir Girişi (İlerleme Kaydedilmez)
+        Misafir Girişi
       </button>
     </div>
   );
@@ -226,7 +223,7 @@ export function LobbyScreen({
 
       {user.isGuest ? (
         <div className="lobby-notice">
-          Misafir modundasın: Yıldızlar, bölge ilerlemesi ve mağaza alımları kaydedilmez.
+          Misafir modunda ilerleme kaydedilmez.
         </div>
       ) : (
         <div className="lobby-kpi-row">
@@ -247,7 +244,7 @@ export function LobbyScreen({
         <button type="button" className="lobby-mode-card" onClick={onOpenArcade}>
           <div>
             <strong>Arcade Mode</strong>
-            <p>Öğrenci Evi, Mahalle Kahvesi, Türk Kumarhanesi haritası ve Top 10.</p>
+            <p>Bölge haritası ve Top 10</p>
           </div>
           <span>→</span>
         </button>
@@ -259,7 +256,7 @@ export function LobbyScreen({
         >
           <div>
             <strong>Hızlı Oyun</strong>
-            <p>Tekli İhale, Eşli İhale veya Koz Maça; el ya da puan hedefi seç.</p>
+            <p>Mod, ortam ve bitiş koşulu</p>
           </div>
           <span>→</span>
         </button>
@@ -267,7 +264,7 @@ export function LobbyScreen({
         <button type="button" className="lobby-mode-card" onClick={onOpenShop}>
           <div>
             <strong>Yıldız Mağazası</strong>
-            <p>Kazandığın yıldızlarla masa çuhası ve profil rozeti aç.</p>
+            <p>Masa çuhası ve rozetler</p>
           </div>
           <span>★</span>
         </button>
@@ -302,7 +299,7 @@ export function StarShopScreen({
   const availableStars = getAvailableStars(progress);
 
   return (
-    <div className="lobby-card">
+    <div className="lobby-card shop-card">
       <div className="lobby-topbar">
         <button type="button" className="lobby-ghost-btn" onClick={onBack}>
           ← Lobi
@@ -325,59 +322,61 @@ export function StarShopScreen({
         </div>
       )}
 
-      <div className="lobby-form">
-        <span className="lobby-label">Masa Temaları</span>
-        <div className="shop-list">
-          {TABLE_THEMES.map((theme) => {
-            const owned = progress.unlockedThemes.includes(theme.id);
-            const equipped = progress.equippedTheme === theme.id;
-            return (
-              <div key={theme.id} className="shop-item">
-                <div className="shop-item-left">
-                  <span
-                    className="shop-swatch"
-                    style={{ background: theme.swatch }}
-                  />
-                  <div>
-                    <strong>{theme.name}</strong>
-                    <p>{theme.description}</p>
+      <div className="shop-scroll">
+        <div className="lobby-form">
+          <span className="lobby-label">Masa Temaları</span>
+          <div className="shop-list">
+            {TABLE_THEMES.map((theme) => {
+              const owned = progress.unlockedThemes.includes(theme.id);
+              const equipped = progress.equippedTheme === theme.id;
+              return (
+                <div key={theme.id} className="shop-item">
+                  <div className="shop-item-left">
+                    <span
+                      className="shop-swatch"
+                      style={{ background: theme.swatch }}
+                    />
+                    <div>
+                      <strong>{theme.name}</strong>
+                      <p>{theme.description}</p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className={equipped ? 'shop-btn equipped' : 'shop-btn'}
+                    onClick={() => onSelectTheme(theme.id, theme.cost)}
+                  >
+                    {equipped ? 'Aktif' : owned ? 'Seç' : `★ ${theme.cost}`}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className={equipped ? 'shop-btn equipped' : 'shop-btn'}
-                  onClick={() => onSelectTheme(theme.id, theme.cost)}
-                >
-                  {equipped ? 'Aktif' : owned ? 'Seç' : `★ ${theme.cost}`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
 
-        <span className="lobby-label">Profil Rozetleri</span>
-        <div className="shop-list">
-          {PROFILE_BADGES.map((badge) => {
-            const owned = progress.unlockedBadges.includes(badge.id);
-            const equipped = progress.equippedBadge === badge.id;
-            return (
-              <div key={badge.id} className="shop-item">
-                <div className="shop-item-left">
-                  <span className="shop-badge-icon">{badge.icon}</span>
-                  <div>
-                    <strong>{badge.name}</strong>
+          <span className="lobby-label">Profil Rozetleri</span>
+          <div className="shop-list">
+            {PROFILE_BADGES.map((badge) => {
+              const owned = progress.unlockedBadges.includes(badge.id);
+              const equipped = progress.equippedBadge === badge.id;
+              return (
+                <div key={badge.id} className="shop-item">
+                  <div className="shop-item-left">
+                    <span className="shop-badge-icon">{badge.icon}</span>
+                    <div>
+                      <strong>{badge.name}</strong>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className={equipped ? 'shop-btn equipped' : 'shop-btn'}
+                    onClick={() => onSelectBadge(badge.id, badge.cost)}
+                  >
+                    {equipped ? 'Aktif' : owned ? 'Seç' : `★ ${badge.cost}`}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className={equipped ? 'shop-btn equipped' : 'shop-btn'}
-                  onClick={() => onSelectBadge(badge.id, badge.cost)}
-                >
-                  {equipped ? 'Aktif' : owned ? 'Seç' : `★ ${badge.cost}`}
-                </button>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -389,31 +388,6 @@ interface ArcadeMapScreenProps {
   progress: ArcadeProgress;
   onBack: () => void;
   onStartStage: (stage: ArcadeStage, globalIndex: number) => void;
-}
-
-function BotAvatar({ src, name }: { src: string; name: string }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  if (failed) {
-    return (
-      <span className="bot-avatar-fallback" aria-hidden="true">
-        {name.slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
-  return (
-    <img
-      src={src}
-      alt={name}
-      className="bot-avatar-img"
-      style={{ objectPosition: 'center 18%' }}
-      onError={() => setFailed(true)}
-    />
-  );
 }
 
 function getEffectiveTargets(
@@ -507,13 +481,12 @@ export function ArcadeMapScreen({
     };
   }, [leaderboardStage]);
 
-  const botList = [region.bots.west, region.bots.north, region.bots.east];
   const selectedTargets = selectedStage
     ? getEffectiveTargets(selectedStage.stage, progress)
     : null;
 
   return (
-    <div className="lobby-card wide">
+    <div className="lobby-card wide arcade-card">
       <div className="lobby-topbar">
         <button type="button" className="lobby-ghost-btn" onClick={onBack}>
           ← Lobi
@@ -536,17 +509,11 @@ export function ArcadeMapScreen({
               className={reg.id === selectedRegionId ? 'active' : ''}
               onClick={() => setSelectedRegionId(reg.id)}
             >
-              {unlocked
-                ? `${reg.id}. ${shortTitle}`
-                : `${reg.id}. Bölge (Kilitli)`}
+              {unlocked ? `${reg.id}. ${shortTitle}` : `${reg.id}. Kilitli`}
             </button>
           );
         })}
       </div>
-
-      <p className="lobby-desc">
-        <strong>{region.name}</strong> — {region.description}
-      </p>
 
       <div className={`arcade-map-canvas region-${region.themeKey}`}>
         {!mapImgFailed && (
@@ -639,27 +606,6 @@ export function ArcadeMapScreen({
           </div>
         </div>
       )}
-
-      <div className="region-atmosphere-strip">
-        <div className="region-accessories">
-          {region.accessories.map((item) => (
-            <span key={item} className="accessory-chip">
-              {item}
-            </span>
-          ))}
-        </div>
-        <div className="region-bots-row">
-          {botList.map((bot) => (
-            <div key={bot.id} className="region-bot-card">
-              <BotAvatar src={bot.avatarSrc} name={bot.name} />
-              <div>
-                <strong>{bot.name}</strong>
-                <span>{bot.role}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {leaderboardStage && (
         <div
