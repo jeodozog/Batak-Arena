@@ -77,6 +77,13 @@ body,
   }
 }
 
+@keyframes trickCollect {
+  to {
+    opacity: 0;
+    transform: translate(var(--collect-x, 0px), var(--collect-y, 0px)) scale(0.35) rotate(0deg);
+  }
+}
+
 /* Ana Kabuk — Tek Telefon Ekranına Kilitli */
 .batak-shell {
   position: relative;
@@ -237,18 +244,18 @@ body,
   overflow: hidden;
 }
 
-/* Masa */
+/* Masa — Simetrik 3 Satır / 3 Sütun Eksen + 3B Katman */
 .batak-table {
   position: relative;
   overflow: hidden;
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   padding: 10px 8px;
   border-radius: 26px;
   background:
@@ -271,6 +278,23 @@ body,
   z-index: 1;
 }
 
+.batak-table-3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.batak-table-3d-canvas canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
 .batak-table-bg {
   position: absolute;
   inset: 0;
@@ -279,11 +303,18 @@ body,
   object-fit: cover;
   opacity: 0.14;
   pointer-events: none;
+  z-index: 1;
 }
 
-.batak-table > :not(.batak-table-bg) {
+.batak-table > :not(.batak-table-3d-canvas):not(.batak-table-bg) {
   position: relative;
   z-index: 2;
+}
+
+.batak-table > .batak-player {
+  grid-row: 1;
+  justify-self: center;
+  z-index: 3;
 }
 
 /* Masa Üstü Objeleri */
@@ -296,6 +327,7 @@ body,
 
 .batak-table-prop {
   position: absolute;
+  max-width: 72px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -304,7 +336,8 @@ body,
   border-radius: 9px;
   background: rgba(10, 14, 20, 0.68);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  opacity: 0.85;
+  opacity: 0.72;
+  pointer-events: none;
 }
 
 .batak-table-prop-img {
@@ -326,21 +359,36 @@ body,
   color: #f8fafc;
 }
 
+/* Orta Satır: Sol Kenar | Merkez Oyun Alanı | Sağ Kenar */
 .batak-middle-row {
+  grid-row: 2;
+  z-index: 3;
   width: 100%;
+  height: 100%;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) 84px;
+  grid-template-columns: 96px minmax(0, 1fr) 96px;
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
 }
 
+.batak-middle-row > .batak-player:first-child {
+  justify-self: start;
+}
+
+.batak-middle-row > .batak-player:last-child {
+  justify-self: end;
+}
+
 /* Oyuncu Rozetleri — 3 Bot Eşit Boyut */
-.batak-player {
-  min-width: 0;
-  width: 84px;
-  max-width: 84px;
-  flex: 0 0 84px;
+.batak-table .batak-player,
+.batak-middle-row .batak-player {
+  min-width: 96px;
+  width: 96px;
+  max-width: 96px;
+  flex: 0 0 96px;
+  margin: 0;
   padding: 4px;
   border-radius: 12px;
   background: var(--surface-glass);
@@ -385,7 +433,7 @@ body,
 
 .batak-player .player-badge-avatar {
   width: 100%;
-  height: 50px;
+  height: 52px;
   border-radius: 8px;
   object-fit: cover;
   object-position: center 18%;
@@ -416,12 +464,23 @@ body,
 }
 
 .batak-table-accessories {
+  grid-row: 3;
+  z-index: 3;
+  justify-self: center;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
+  align-items: center;
   gap: 4px;
-  max-height: 22px;
-  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.batak-table-accessories::-webkit-scrollbar {
+  display: none;
 }
 
 .batak-table-accessories span {
@@ -435,13 +494,16 @@ body,
   white-space: nowrap;
 }
 
-/* Orta El (Trick) Alanı */
+/* Orta El (Trick) Alanı — Tam Merkez */
 .batak-trick-zone {
+  grid-column: 2;
+  place-self: center;
   position: relative;
-  width: 100%;
-  max-width: 162px;
+  z-index: 2;
+  width: 112px;
   height: 112px;
-  margin: 0 auto;
+  max-width: 112px;
+  margin: 0;
   border-radius: 999px;
   background: radial-gradient(circle, rgba(2, 24, 19, 0.68) 0%, rgba(2, 24, 19, 0.25) 75%, transparent 100%);
   border: 1px solid var(--felt-line);
@@ -468,6 +530,30 @@ body,
   width: 44px;
   height: 66px;
   padding: 2.5px;
+}
+
+.batak-trick-zone.collecting .batak-trick-slot {
+  animation: trickCollect 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.batak-trick-zone.collecting .from-north {
+  --collect-x: 0px;
+  --collect-y: -90px;
+}
+
+.batak-trick-zone.collecting .from-west {
+  --collect-x: -110px;
+  --collect-y: 0px;
+}
+
+.batak-trick-zone.collecting .from-east {
+  --collect-x: 110px;
+  --collect-y: 0px;
+}
+
+.batak-trick-zone.collecting .from-south {
+  --collect-x: 0px;
+  --collect-y: 95px;
 }
 
 /* İhale / Koz / Tur Sonu Paneli */
@@ -658,17 +744,18 @@ body,
 }
 
 .batak-hand-cards {
+  width: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: visible;
-  padding: 10px 2px 2px;
+  padding: 12px 6px 4px;
 }
 
 .batak-card-btn {
   flex: 0 0 auto;
   padding: 0;
-  margin-left: -26px;
+  margin-left: clamp(-30px, -4.8vw, -18px);
   border: none;
   background: transparent;
   border-radius: 8px;
@@ -1235,170 +1322,4 @@ body,
 .shop-btn.equipped {
   background: linear-gradient(180deg, #34d399, #059669);
   color: #022c22;
-}/* 1. Masa objelerini kenarlara kilitle (oyuncu ve orta alanın üstüne binmesin) */
-.batak-table-props {
-  z-index: 1;
-}
-
-.batak-table-prop {
-  max-width: 72px;
-  pointer-events: none;
-  opacity: 0.72;
-}
-
-/* 2. Masayı 3 net satıra ayır: Kuzey (1) | Orta Satır (1fr) | Aksesuar (auto) */
-.batak-table {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
-  align-items: center;
-  gap: 8px;
-}
-
-.batak-table > .batak-player {
-  grid-row: 1;
-  z-index: 3;
-  width: 96px;
-  max-width: 96px;
-  flex: 0 0 96px;
-}
-
-.batak-middle-row {
-  grid-row: 2;
-  z-index: 3;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  grid-template-columns: 92px minmax(110px, 1fr) 92px;
-  align-items: center;
-  gap: 6px;
-}
-
-.batak-middle-row .batak-player {
-  width: 92px;
-  max-width: 92px;
-  flex: 0 0 92px;
-}
-
-.batak-trick-zone {
-  z-index: 2;
-  width: 100%;
-  max-width: 148px;
-  height: 124px;
-}
-
-/* 3. Aksesuar haplarını tek yatay şeritte tut (taşan satır olmasın) */
-.batak-table-accessories {
-  grid-row: 3;
-  z-index: 3;
-  flex-wrap: nowrap;
-  max-width: 100%;
-  max-height: none;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.batak-table-accessories::-webkit-scrollbar {
-  display: none;
-}
-
-/* 4. Eldeki 13 kartı tek satırda dengeli yelpazele */
-.batak-hand-cards {
-  width: 100%;
-  padding: 12px 6px 4px;
-  justify-content: center;
-}
-
-.batak-card-btn {
-  margin-left: clamp(-30px, -4.8vw, -18px);
-}
-
-.batak-card-btn:first-child {
-  margin-left: 0;
-}@keyframes trickCollect {
-  to {
-    opacity: 0;
-    transform: translate(var(--collect-x, 0px), var(--collect-y, 0px)) scale(0.35) rotate(0deg);
-  }
-}
-
-.batak-trick-zone.collecting .batak-trick-slot {
-  animation: trickCollect 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.batak-trick-zone.collecting .from-north {
-  --collect-x: 0px;
-  --collect-y: -90px;
-}
-
-.batak-trick-zone.collecting .from-west {
-  --collect-x: -110px;
-  --collect-y: 0px;
-}
-
-.batak-trick-zone.collecting .from-east {
-  --collect-x: 110px;
-  --collect-y: 0px;
-}
-
-.batak-trick-zone.collecting .from-south {
-  --collect-x: 0px;
-  --collect-y: 95px;
-}/* Masayı tam simetrik 3 sütun / 3 satır eksene oturt */
-.batak-table {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
-  align-items: center;
-  padding: 12px 10px;
-}
-
-/* Kuzey (İrem) tam merkez */
-.batak-table > .batak-player {
-  grid-row: 1;
-  justify-self: center;
-  width: clamp(92px, 26vw, 114px);
-  max-width: 114px;
-  flex: 0 0 auto;
-}
-
-/* Batı (Deniz) - Orta Çember - Doğu (Zeynep) birebir eşit sütunlar */
-.batak-middle-row {
-  grid-row: 2;
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
-  align-items: center;
-  justify-items: center;
-  gap: 8px;
-}
-
-.batak-middle-row .batak-player {
-  width: 100%;
-  max-width: 116px;
-  flex: 0 0 auto;
-  margin: 0;
-}
-
-/* Orta el çemberi tam eksende ve kare/daire */
-.batak-trick-zone {
-  width: 112px;
-  height: 112px;
-  max-width: 112px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-/* Alt rozet tam ortada */
-.batak-table-accessories {
-  grid-row: 3;
-  justify-self: center;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  margin-top: 2px;
 }

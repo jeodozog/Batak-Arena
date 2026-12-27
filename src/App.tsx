@@ -58,6 +58,7 @@ import {
   StarShopScreen,
   type QuickMatchConfig,
 } from './components/LobbyScreens';
+import { StudentFlatTable3D } from './components/StudentFlatTable3D';
 import './App.css';
 
 type Screen = 'auth' | 'lobby' | 'arcade_map' | 'quick_setup' | 'shop' | 'game';
@@ -844,6 +845,16 @@ function App() {
 
       <main className="batak-main">
         <section className="batak-table batak-table-3d">
+          <StudentFlatTable3D
+            sceneKey={activeSceneKey}
+            isTurnSouth={
+              !isDealing &&
+              !pendingTrick &&
+              !isCollectingTrick &&
+              phase === 'playing' &&
+              round.turnId === 'south'
+            }
+          />
           <div className="batak-table-rim" aria-hidden="true" />
           <div className="batak-table-surface" aria-hidden="true" />
 
