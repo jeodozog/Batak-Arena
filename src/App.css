@@ -1344,4 +1344,61 @@ body,
 .batak-trick-zone.collecting .from-south {
   --collect-x: 0px;
   --collect-y: 95px;
+}/* Masayı tam simetrik 3 sütun / 3 satır eksene oturt */
+.batak-table {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+  padding: 12px 10px;
+}
+
+/* Kuzey (İrem) tam merkez */
+.batak-table > .batak-player {
+  grid-row: 1;
+  justify-self: center;
+  width: clamp(92px, 26vw, 114px);
+  max-width: 114px;
+  flex: 0 0 auto;
+}
+
+/* Batı (Deniz) - Orta Çember - Doğu (Zeynep) birebir eşit sütunlar */
+.batak-middle-row {
+  grid-row: 2;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+}
+
+.batak-middle-row .batak-player {
+  width: 100%;
+  max-width: 116px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+/* Orta el çemberi tam eksende ve kare/daire */
+.batak-trick-zone {
+  width: 112px;
+  height: 112px;
+  max-width: 112px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Alt rozet tam ortada */
+.batak-table-accessories {
+  grid-row: 3;
+  justify-self: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin-top: 2px;
 }
