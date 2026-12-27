@@ -151,12 +151,11 @@ const PIP_LAYOUTS: Record<number, Array<{ x: number; y: number; invert?: boolean
   ],
 };
 
-// 52x78 kartlar için 4 kartın da en az çeyreğinin görünür kaldığı kademeli yerleşim
 const TRICK_STACK_OFFSETS: Array<{ x: number; y: number; rot: number }> = [
-  { x: -34, y: -14, rot: -10 },
-  { x: -12, y: -22, rot: -3 },
-  { x: 12, y: -12, rot: 5 },
-  { x: 24, y: 10, rot: 11 },
+  { x: -24, y: -10, rot: -8 },
+  { x: -8, y: -16, rot: -2 },
+  { x: 8, y: -8, rot: 4 },
+  { x: 18, y: 8, rot: 9 },
 ];
 
 function formatRank(rank: Card['rank']): string {
@@ -254,6 +253,7 @@ function App() {
     () => loadMatchState() ?? createMatch(51),
   );
   const [isDealing, setIsDealing] = useState(false);
+  const [isCollectingTrick, setIsCollectingTrick] = useState(false);
   const [tableImgFailed, setTableImgFailed] = useState(false);
   const [isScoreDrawerOpen, setIsScoreDrawerOpen] = useState(false);
   const [stats, setStats] = useState<PlayerStats>(() => loadPlayerStats());
@@ -261,6 +261,7 @@ function App() {
   const recordedMatchRef = useRef(false);
   const recordedArcadeRef = useRef(false);
   const roamCounterRef = useRef(1);
+  const collectTimerRef = useRef<number | null>(null);
 
   const { game, trumpBroken, statusMessage, lastRoundDeltas, pendingTrick } =
     engine;
@@ -298,6 +299,14 @@ function App() {
       setIsDealing(false);
     }, 950);
   };
+
+  useEffect(() => {
+    return () => {
+      if (collectTimerRef.current !== null) {
+        window.clearTimeout(collectTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!initialUser || initialUser.isGuest) return;
@@ -426,7 +435,7 @@ function App() {
 
   useEffect(() => {
     if (screen !== 'game') return;
-    if (isDealing || pendingTrick) return;
+    if (isDealing || pendingTrick || isCollectingTrick) return;
     if (phase === 'round_over' || phase === 'match_over') return;
     if (currentActor.isHuman) return;
 
@@ -439,6 +448,7 @@ function App() {
     screen,
     isDealing,
     pendingTrick,
+    isCollectingTrick,
     phase,
     currentActor.isHuman,
     round.turnId,
@@ -452,6 +462,7 @@ function App() {
     if (
       isDealing ||
       pendingTrick ||
+      isCollectingTrick ||
       phase !== 'playing' ||
       round.turnId !== 'south' ||
       !round.trumpSuit
@@ -468,6 +479,7 @@ function App() {
   }, [
     isDealing,
     pendingTrick,
+    isCollectingTrick,
     phase,
     round.turnId,
     round.trumpSuit,
@@ -524,6 +536,7 @@ function App() {
     recordedMatchRef.current = false;
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
+    setIsCollectingTrick(false);
     setTableImgFailed(false);
     setSession({ kind: 'quick', config });
 
@@ -545,6 +558,7 @@ function App() {
     recordedMatchRef.current = false;
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
+    setIsCollectingTrick(false);
     setTableImgFailed(false);
 
     const region = ARCADE_REGIONS.find((r) => r.id === stage.regionId);
@@ -614,6 +628,7 @@ function App() {
     recordedMatchRef.current = false;
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
+    setIsCollectingTrick(false);
     if (
       session.kind === 'arcade' &&
       session.stage &&
@@ -656,8 +671,16 @@ function App() {
   };
 
   const handleCollectTrick = () => {
-    if (!pendingTrick) return;
-    setEngine((prev) => collectPendingTrick(prev, false, activeMode));
+    if (!pendingTrick || isCollectingTrick) return;
+    setIsCollectingTrick(true);
+    if (collectTimerRef.current !== null) {
+      window.clearTimeout(collectTimerRef.current);
+    }
+    collectTimerRef.current = window.setTimeout(() => {
+      setEngine((prev) => collectPendingTrick(prev, false, activeMode));
+      setIsCollectingTrick(false);
+      collectTimerRef.current = null;
+    }, 320);
   };
 
   if (screen === 'auth' || !user) {
@@ -833,43 +856,13 @@ function App() {
             />
           )}
 
-          <div className="batak-table-props" aria-hidden="true">
-            {activeScene.props.map((prop) => {
-              const maybeImage = (prop as { imageSrc?: string }).imageSrc;
-              return (
-                <div
-                  key={prop.id}
-                  className="batak-table-prop"
-                  style={{
-                    left: `${prop.x}%`,
-                    top: `${prop.y}%`,
-                    transform: `translate(-50%, -50%) rotate(${prop.rot}deg) scale(${prop.scale ?? 1})`,
-                  }}
-                >
-                  {maybeImage ? (
-                    <img
-                      src={maybeImage}
-                      alt={prop.label}
-                      className="batak-table-prop-img"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <span className="batak-table-prop-icon">{prop.icon}</span>
-                  )}
-                  <span className="batak-table-prop-label">{prop.label}</span>
-                </div>
-              );
-            })}
-          </div>
-
           <PlayerBadge
             player={players.north}
             profile={getBotProfile('north')}
             isTurn={
               !isDealing &&
               !pendingTrick &&
+              !isCollectingTrick &&
               phase !== 'round_over' &&
               phase !== 'match_over' &&
               round.turnId === 'north'
@@ -885,6 +878,7 @@ function App() {
               isTurn={
                 !isDealing &&
                 !pendingTrick &&
+                !isCollectingTrick &&
                 phase !== 'round_over' &&
                 phase !== 'match_over' &&
                 round.turnId === 'west'
@@ -896,7 +890,7 @@ function App() {
             <div
               className={`batak-trick-zone ${
                 pendingTrick ? 'awaiting-collect' : ''
-              }`}
+              } ${isCollectingTrick ? 'collecting' : ''}`}
             >
               {orderedTrick.map((play, idx) => {
                 const offset =
@@ -927,6 +921,7 @@ function App() {
               isTurn={
                 !isDealing &&
                 !pendingTrick &&
+                !isCollectingTrick &&
                 phase !== 'round_over' &&
                 phase !== 'match_over' &&
                 round.turnId === 'east'
@@ -938,13 +933,11 @@ function App() {
 
           <div className="batak-table-accessories" aria-hidden="true">
             <span>{activeScene.clothLabel}</span>
-            {activeRegion?.accessories.map((acc) => (
-              <span key={acc}>{acc}</span>
-            ))}
           </div>
 
           {!isDealing &&
             !pendingTrick &&
+            !isCollectingTrick &&
             phase === 'bidding' &&
             round.turnId === 'south' && (
               <div className="batak-panel" data-no-collect="true">
@@ -973,6 +966,7 @@ function App() {
 
           {!isDealing &&
             !pendingTrick &&
+            !isCollectingTrick &&
             phase === 'trump_selection' &&
             round.highestBidderId === 'south' && (
               <div className="batak-panel" data-no-collect="true">
@@ -1151,6 +1145,7 @@ function App() {
           </span>
           {!isDealing &&
             !pendingTrick &&
+            !isCollectingTrick &&
             phase === 'playing' &&
             round.turnId === 'south' && <strong>Sıra sende</strong>}
         </div>
@@ -1160,12 +1155,14 @@ function App() {
             const isPlayable =
               !isDealing &&
               !pendingTrick &&
+              !isCollectingTrick &&
               phase === 'playing' &&
               round.turnId === 'south' &&
               validCardIds.has(card.id);
             const dimmed =
               !isDealing &&
               !pendingTrick &&
+              !isCollectingTrick &&
               phase === 'playing' &&
               round.turnId === 'south' &&
               !isPlayable;

@@ -1235,4 +1235,113 @@ body,
 .shop-btn.equipped {
   background: linear-gradient(180deg, #34d399, #059669);
   color: #022c22;
+}/* 1. Masa objelerini kenarlara kilitle (oyuncu ve orta alanın üstüne binmesin) */
+.batak-table-props {
+  z-index: 1;
+}
+
+.batak-table-prop {
+  max-width: 72px;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+/* 2. Masayı 3 net satıra ayır: Kuzey (1) | Orta Satır (1fr) | Aksesuar (auto) */
+.batak-table {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.batak-table > .batak-player {
+  grid-row: 1;
+  z-index: 3;
+  width: 96px;
+  max-width: 96px;
+  flex: 0 0 96px;
+}
+
+.batak-middle-row {
+  grid-row: 2;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: 92px minmax(110px, 1fr) 92px;
+  align-items: center;
+  gap: 6px;
+}
+
+.batak-middle-row .batak-player {
+  width: 92px;
+  max-width: 92px;
+  flex: 0 0 92px;
+}
+
+.batak-trick-zone {
+  z-index: 2;
+  width: 100%;
+  max-width: 148px;
+  height: 124px;
+}
+
+/* 3. Aksesuar haplarını tek yatay şeritte tut (taşan satır olmasın) */
+.batak-table-accessories {
+  grid-row: 3;
+  z-index: 3;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  max-height: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.batak-table-accessories::-webkit-scrollbar {
+  display: none;
+}
+
+/* 4. Eldeki 13 kartı tek satırda dengeli yelpazele */
+.batak-hand-cards {
+  width: 100%;
+  padding: 12px 6px 4px;
+  justify-content: center;
+}
+
+.batak-card-btn {
+  margin-left: clamp(-30px, -4.8vw, -18px);
+}
+
+.batak-card-btn:first-child {
+  margin-left: 0;
+}@keyframes trickCollect {
+  to {
+    opacity: 0;
+    transform: translate(var(--collect-x, 0px), var(--collect-y, 0px)) scale(0.35) rotate(0deg);
+  }
+}
+
+.batak-trick-zone.collecting .batak-trick-slot {
+  animation: trickCollect 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.batak-trick-zone.collecting .from-north {
+  --collect-x: 0px;
+  --collect-y: -90px;
+}
+
+.batak-trick-zone.collecting .from-west {
+  --collect-x: -110px;
+  --collect-y: 0px;
+}
+
+.batak-trick-zone.collecting .from-east {
+  --collect-x: 110px;
+  --collect-y: 0px;
+}
+
+.batak-trick-zone.collecting .from-south {
+  --collect-x: 0px;
+  --collect-y: 95px;
 }
