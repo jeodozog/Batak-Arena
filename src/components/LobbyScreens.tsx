@@ -19,11 +19,18 @@ import {
 } from '../engine/account';
 import { isSupabaseConfigured } from '../lib/supabase';
 
+export type QuickSceneOption =
+  | 'auto'
+  | 'student_flat'
+  | 'neighborhood_cafe'
+  | 'turkish_casino';
+
 export interface QuickMatchConfig {
   mode: GameModeType;
   endType: 'score' | 'rounds';
   targetScore: number;
   maxRounds: number;
+  sceneKey: QuickSceneOption;
 }
 
 interface AuthScreenProps {
@@ -715,6 +722,7 @@ export function QuickSetupScreen({
   const [endType, setEndType] = useState<'score' | 'rounds'>('score');
   const [targetScore, setTargetScore] = useState(51);
   const [maxRounds, setMaxRounds] = useState(5);
+  const [sceneKey, setSceneKey] = useState<QuickSceneOption>('auto');
 
   return (
     <div className="lobby-card">
@@ -749,6 +757,38 @@ export function QuickSetupScreen({
             onClick={() => setMode('koz_maca')}
           >
             Koz Maça
+          </button>
+        </div>
+
+        <span className="lobby-label">Ortam</span>
+        <div className="lobby-choice-group">
+          <button
+            type="button"
+            className={sceneKey === 'auto' ? 'active' : ''}
+            onClick={() => setSceneKey('auto')}
+          >
+            Otomatik
+          </button>
+          <button
+            type="button"
+            className={sceneKey === 'student_flat' ? 'active' : ''}
+            onClick={() => setSceneKey('student_flat')}
+          >
+            Öğrenci Evi
+          </button>
+          <button
+            type="button"
+            className={sceneKey === 'neighborhood_cafe' ? 'active' : ''}
+            onClick={() => setSceneKey('neighborhood_cafe')}
+          >
+            Kahvehane
+          </button>
+          <button
+            type="button"
+            className={sceneKey === 'turkish_casino' ? 'active' : ''}
+            onClick={() => setSceneKey('turkish_casino')}
+          >
+            Kumarhane
           </button>
         </div>
 
@@ -801,7 +841,13 @@ export function QuickSetupScreen({
           type="button"
           className="lobby-primary-btn"
           onClick={() =>
-            onStartQuickMatch({ mode, endType, targetScore, maxRounds })
+            onStartQuickMatch({
+              mode,
+              endType,
+              targetScore,
+              maxRounds,
+              sceneKey,
+            })
           }
         >
           Masaya Geç

@@ -186,7 +186,11 @@ function toNumericSeed(value: unknown): number {
 
 function resolveStageDifficulty(stage: ArcadeStage): MissionDifficulty {
   const maybeDifficulty = (stage as { difficulty?: string }).difficulty;
-  if (maybeDifficulty === 'easy' || maybeDifficulty === 'normal' || maybeDifficulty === 'hard') {
+  if (
+    maybeDifficulty === 'easy' ||
+    maybeDifficulty === 'normal' ||
+    maybeDifficulty === 'hard'
+  ) {
     return maybeDifficulty;
   }
   if (stage.isFullMatch) return 'hard';
@@ -194,6 +198,19 @@ function resolveStageDifficulty(stage: ArcadeStage): MissionDifficulty {
   if (regionNum >= 3) return 'hard';
   if (regionNum >= 2) return 'normal';
   return 'easy';
+}
+
+function resolveQuickSceneKey(
+  config: QuickMatchConfig,
+  equippedTheme: TableThemeId,
+): TableSceneKey {
+  if (config.sceneKey === 'auto') {
+    return resolveSceneKey(undefined, equippedTheme);
+  }
+  if (config.sceneKey in TABLE_SCENES) {
+    return config.sceneKey as TableSceneKey;
+  }
+  return resolveSceneKey(config.sceneKey, equippedTheme);
 }
 
 function applyRoamingBotsToEngine(
@@ -229,6 +246,7 @@ function App() {
       endType: 'score',
       targetScore: 51,
       maxRounds: 5,
+      sceneKey: 'auto',
     },
   });
 
@@ -255,11 +273,14 @@ function App() {
     );
   }, [session]);
 
-  const activeSceneKey: TableSceneKey = resolveSceneKey(
-    activeRegion?.themeKey,
-    progress.equippedTheme,
-  );
-  const activeScene = TABLE_SCENES[activeSceneKey];
+  const activeSceneKey: TableSceneKey = useMemo(() => {
+    if (session.kind === 'quick') {
+      return resolveQuickSceneKey(session.config, progress.equippedTheme);
+    }
+    return resolveSceneKey(activeRegion?.themeKey, progress.equippedTheme);
+  }, [session, activeRegion?.themeKey, progress.equippedTheme]);
+
+  const activeScene = TABLE_SCENES[activeSceneKey] ?? TABLE_SCENES.student_flat;
 
   const [roamingBots, setRoamingBots] = useState<
     Record<Exclude<PlayerId, 'south'>, CharacterProfile>
@@ -506,7 +527,7 @@ function App() {
     setTableImgFailed(false);
     setSession({ kind: 'quick', config });
 
-    const sceneKey = resolveSceneKey(undefined, progress.equippedTheme);
+    const sceneKey = resolveQuickSceneKey(config, progress.equippedTheme);
     roamCounterRef.current += 1;
     const nextBots = pickRoamingBots(sceneKey, roamCounterRef.current);
     setRoamingBots(nextBots);
@@ -560,6 +581,7 @@ function App() {
         endType: isFullMatch ? 'score' : 'rounds',
         targetScore: isFullMatch ? 51 : 999,
         maxRounds: isFullMatch ? 99 : 1,
+        sceneKey: 'auto',
       },
       stage: tunedStage,
       stageGlobalIndex: globalIndex,

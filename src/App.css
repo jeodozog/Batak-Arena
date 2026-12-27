@@ -1426,4 +1426,16 @@ body,
 .shop-btn.equipped {
   background: linear-gradient(180deg, #34d399, #059669);
   color: #022c22;
+}.batak-table > .batak-player,
+.batak-player.portrait-badge {
+  width: 112px;
+  max-width: 112px;
+  flex: 0 0 112px;
+}
+
+.batak-table > .batak-player .player-badge-avatar {
+  width: 100%;
+  height: 76px;
+  object-fit: cover;
+  object-position: center 18%;
 }
