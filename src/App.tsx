@@ -181,6 +181,15 @@ function getCourtImagePath(card: Card): string | null {
   return null;
 }
 
+function normalizeImageSrc(raw?: string): string | undefined {
+  const src = raw?.trim();
+  if (!src) return undefined;
+  if (src.startsWith('http') || src.startsWith('data:') || src.startsWith('/')) {
+    return src;
+  }
+  return `/${src}`;
+}
+
 function toNumericSeed(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const text = String(value ?? '');
@@ -274,11 +283,9 @@ function App() {
   const collectTimerRef = useRef<number | null>(null);
   const autoCollectTimerRef = useRef<number | null>(null);
 
-  const { game, trumpBroken, statusMessage, lastRoundDeltas, pendingTrick } =
-    engine;
+  const { game, trumpBroken, lastRoundDeltas, pendingTrick } = engine;
   const { round, players, phase } = game;
 
-  // Mobil pinch-zoom ve çift dokunuş zoom kilidi
   useEffect(() => {
     const preventGesture = (e: Event) => {
       e.preventDefault();
@@ -343,7 +350,7 @@ function App() {
     const raw =
       (user as { avatarUrl?: string; avatar_url?: string }).avatarUrl ??
       (user as { avatarUrl?: string; avatar_url?: string }).avatar_url;
-    return raw && raw.trim().length > 0 ? raw : undefined;
+    return normalizeImageSrc(raw);
   }, [user]);
 
   const equippedBadgeIcon = useMemo(() => {
@@ -918,9 +925,6 @@ function App() {
               </>
             )}
           </div>
-          <p className="batak-status">
-            {isDealing ? 'Kartlar masaya dağıtılıyor...' : statusMessage}
-          </p>
         </div>
 
         <div className="batak-header-actions">
@@ -1002,10 +1006,6 @@ function App() {
               {orderedTrick.map((play, idx) => {
                 const offset =
                   TRICK_STACK_OFFSETS[idx % TRICK_STACK_OFFSETS.length];
-                const senderLabel =
-                  play.playerId === 'south'
-                    ? user.username.split(' ')[0]
-                    : players[play.playerId].name.split(' ')[0];
                 return (
                   <div
                     key={`${play.playerId}-${play.card.id}`}
@@ -1019,7 +1019,6 @@ function App() {
                       } as React.CSSProperties
                     }
                   >
-                    <span className="batak-trick-tag">{senderLabel}</span>
                     <CardFace
                       card={play.card}
                       isTrump={round.trumpSuit === play.card.suit}
@@ -1393,10 +1392,14 @@ function PlayerBadge({
   const [imgFailed, setImgFailed] = useState(false);
   const shortName = player.name.split(' ')[0];
   const initial = shortName.charAt(0).toUpperCase();
+  const normalizedAvatarSrc = useMemo(
+    () => normalizeImageSrc(profile?.avatarSrc),
+    [profile?.avatarSrc],
+  );
 
   useEffect(() => {
     setImgFailed(false);
-  }, [profile?.avatarSrc]);
+  }, [normalizedAvatarSrc]);
 
   return (
     <div
@@ -1404,9 +1407,9 @@ function PlayerBadge({
       style={profile ? { borderColor: `${profile.accent}77` } : undefined}
     >
       <div className="batak-player-top">
-        {profile?.avatarSrc && !imgFailed ? (
+        {normalizedAvatarSrc && !imgFailed ? (
           <img
-            src={profile.avatarSrc}
+            src={normalizedAvatarSrc}
             alt={shortName}
             className="player-badge-avatar"
             onError={() => setImgFailed(true)}
