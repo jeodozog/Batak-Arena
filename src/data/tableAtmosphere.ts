@@ -29,8 +29,14 @@ export interface TableSceneConfig {
   roster: CharacterProfile[];
 }
 
-const makeAvatarPath = (folder: TableSceneKey, index: number) =>
-  `/avatars/${folder}/char-${String(index).padStart(2, '0')}.jpg`;
+const AVATAR_FOLDERS: Record<TableSceneKey, string> = {
+  student_flat: 'student_flat',
+  neighborhood_cafe: 'neighborhood_cafe',
+  las_vegas: 'turkish_casino',
+};
+
+const makeAvatarPath = (sceneKey: TableSceneKey, index: number) =>
+  `/avatars/${AVATAR_FOLDERS[sceneKey]}/char-${String(index).padStart(2, '0')}.jpg`;
 
 export const STUDENT_ROSTER: CharacterProfile[] = [
   { id: 'stu-01', name: 'Mert', role: 'Vizelerden kaçan', accent: '#38bdf8', avatarSrc: makeAvatarPath('student_flat', 1) },
@@ -122,7 +128,12 @@ export function resolveSceneKey(
 ): TableSceneKey {
   const raw = regionThemeKey ?? equippedTheme ?? 'neighborhood_cafe';
   if (raw === 'student_flat') return 'student_flat';
-  if (raw === 'las_vegas' || raw === 'navy' || raw === 'burgundy') {
+  if (
+    raw === 'turkish_casino' ||
+    raw === 'las_vegas' ||
+    raw === 'navy' ||
+    raw === 'burgundy'
+  ) {
     return 'las_vegas';
   }
   return 'neighborhood_cafe';
