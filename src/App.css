@@ -100,7 +100,7 @@ body,
   }
 }
 
-@keyframes trickCollect {
+@keyframes trickCollectToWinner {
   0% {
     opacity: 1;
     transform: translate(
@@ -115,7 +115,7 @@ body,
         calc(-50% + var(--collect-x, 0px)),
         calc(-50% + var(--collect-y, 0px))
       )
-      scale(0.32) rotate(0deg);
+      scale(0.28) rotate(0deg);
   }
 }
 
@@ -452,15 +452,15 @@ body,
   display: none;
 }
 
-/* Orta El (Trick) Alanı — Görseldeki Çembere Tam Merkez */
+/* Orta El (Trick) Alanı */
 .batak-trick-zone {
   grid-column: 2;
   place-self: center;
   position: relative;
   z-index: 2;
-  width: 116px;
-  height: 116px;
-  max-width: 116px;
+  width: 122px;
+  height: 122px;
+  max-width: 122px;
   margin: 0;
   border-radius: 999px;
   background: radial-gradient(circle, rgba(2, 24, 19, 0.28) 0%, rgba(2, 24, 19, 0.08) 72%, transparent 100%);
@@ -477,8 +477,8 @@ body,
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 52px;
-  height: 78px;
+  width: 54px;
+  height: 82px;
   border: none;
   display: flex;
   align-items: center;
@@ -495,39 +495,52 @@ body,
 .batak-trick-slot.from-north {
   --play-from-x: 0px;
   --play-from-y: -115px;
-  --collect-x: 0px;
-  --collect-y: -125px;
 }
 
 .batak-trick-slot.from-west {
   --play-from-x: -135px;
   --play-from-y: 0px;
-  --collect-x: -145px;
-  --collect-y: 0px;
 }
 
 .batak-trick-slot.from-east {
   --play-from-x: 135px;
   --play-from-y: 0px;
-  --collect-x: 145px;
-  --collect-y: 0px;
 }
 
 .batak-trick-slot.from-south {
   --play-from-x: 0px;
   --play-from-y: 120px;
-  --collect-x: 0px;
-  --collect-y: 130px;
 }
 
 .batak-trick-slot .batak-card {
-  width: 52px;
-  height: 78px;
+  width: 54px;
+  height: 82px;
   padding: 3px;
 }
 
+/* Eli Kazanan Oyuncuya Yönelik Toplama */
 .batak-trick-zone.collecting .batak-trick-slot {
-  animation: trickCollect 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: trickCollectToWinner 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.batak-trick-zone.collecting.winner-north .batak-trick-slot {
+  --collect-x: 0px;
+  --collect-y: -155px;
+}
+
+.batak-trick-zone.collecting.winner-west .batak-trick-slot {
+  --collect-x: -175px;
+  --collect-y: 0px;
+}
+
+.batak-trick-zone.collecting.winner-east .batak-trick-slot {
+  --collect-x: 175px;
+  --collect-y: 0px;
+}
+
+.batak-trick-zone.collecting.winner-south .batak-trick-slot {
+  --collect-x: 0px;
+  --collect-y: 165px;
 }
 
 /* İhale / Koz / Tur Sonu Paneli — Masa Yüksekliğini Değiştirmesin */
@@ -695,14 +708,14 @@ body,
   color: var(--gold-bright);
 }
 
-/* Alt Alan: Oyuncunun Eli — Tam Sabit Yükseklik & Yatayda Sığan Yelpaze */
+/* Alt Alan: Oyuncunun Eli — Tam Sabit Yükseklik & Büyütülmüş Yatay Yelpaze */
 .batak-hand-area {
   position: relative;
   z-index: 2;
-  flex: 0 0 156px;
-  height: 156px;
-  min-height: 156px;
-  max-height: 156px;
+  flex: 0 0 176px;
+  height: 176px;
+  min-height: 176px;
+  max-height: 176px;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -713,6 +726,33 @@ body,
   background: linear-gradient(180deg, rgba(2, 44, 34, 0.94), rgba(9, 20, 32, 0.98));
   border: 1px solid var(--felt-line);
   overflow: visible;
+}
+
+/* Açılış İhale Bildirim Şeridi (Oyun Başlayınca Gizlenir) */
+.batak-bid-ticker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 2px;
+  min-height: 20px;
+}
+
+.batak-bid-ticker::-webkit-scrollbar {
+  display: none;
+}
+
+.batak-bid-chip {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  white-space: nowrap;
 }
 
 .batak-hand-info {
@@ -773,21 +813,21 @@ body,
 
 .batak-hand-cards {
   position: relative;
-  flex: 0 0 116px;
+  flex: 0 0 128px;
   width: 100%;
-  height: 116px;
+  height: 128px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: visible;
-  padding: 26px 4px 4px;
+  padding: 26px 2px 4px;
 }
 
 .batak-card-btn {
   position: relative;
   flex: 0 0 auto;
   padding: 0;
-  margin-left: clamp(-39px, -8.4vw, -26px);
+  margin-left: clamp(-46px, -9.8vw, -30px);
   border: none;
   background: transparent;
   border-radius: 10px;
@@ -852,8 +892,8 @@ body,
 
 .batak-card {
   position: relative;
-  width: clamp(46px, 12.2vw, 58px);
-  height: clamp(70px, 18.4vw, 86px);
+  width: clamp(54px, 14.5vw, 68px);
+  height: clamp(82px, 21.8vw, 102px);
   padding: 4px;
   border-radius: 10px;
   background: linear-gradient(170deg, #ffffff 0%, #fafaf9 75%, #e7e5e4 100%);
@@ -896,7 +936,7 @@ body,
   flex-direction: column;
   align-items: center;
   width: fit-content;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 900;
   line-height: 0.98;
 }
@@ -914,7 +954,7 @@ body,
 
 .batak-pip {
   position: absolute;
-  font-size: 9px;
+  font-size: 9.5px;
   line-height: 1;
 }
 
@@ -935,7 +975,7 @@ body,
 }
 
 .batak-card-center.ace {
-  font-size: 22px;
+  font-size: 24px;
   line-height: 1;
   text-align: center;
 }
