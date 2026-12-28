@@ -645,21 +645,12 @@ function App() {
   const bidFeedItems = useMemo(() => {
     if (phase !== 'bidding' && phase !== 'trump_selection') return [];
     return round.bidHistory.slice(-4).map((entry, idx) => {
-      const record = entry as unknown as Record<string, unknown>;
       const pid = entry.playerId;
-      const rawBid =
-        typeof record.bid === 'number'
-          ? record.bid
-          : typeof record.amount === 'number'
-            ? record.amount
-            : typeof record.value === 'number'
-              ? record.value
-              : 0;
       const name =
         pid === 'south'
           ? user?.username.split(' ')[0] ?? 'Sen'
           : players[pid].name.split(' ')[0];
-      const text = record.pass === true || rawBid === 0 ? 'Pas' : `${rawBid}`;
+      const text = entry.amount === 0 ? 'Pas' : `${entry.amount}`;
       return { key: `${pid}-${idx}`, label: `${name}: ${text}` };
     });
   }, [phase, round.bidHistory, players, user?.username]);
