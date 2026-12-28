@@ -247,6 +247,21 @@ function applyRoamingBotsToEngine(
   };
 }
 
+function resolveTrickWinnerId(pendingTrick: unknown): PlayerId | null {
+  if (!pendingTrick || typeof pendingTrick !== 'object') return null;
+  const obj = pendingTrick as Record<string, unknown>;
+  const candidate = obj.winnerId ?? obj.winner ?? obj.playerId;
+  if (
+    candidate === 'north' ||
+    candidate === 'west' ||
+    candidate === 'east' ||
+    candidate === 'south'
+  ) {
+    return candidate;
+  }
+  return null;
+}
+
 function App() {
   const initialUser = loadUser();
   const [user, setUser] = useState<UserProfile | null>(initialUser);
@@ -271,6 +286,7 @@ function App() {
   );
   const [isDealing, setIsDealing] = useState(false);
   const [isCollectingTrick, setIsCollectingTrick] = useState(false);
+  const [collectingWinnerId, setCollectingWinnerId] = useState<PlayerId | null>(null);
   const [isScoreDrawerOpen, setIsScoreDrawerOpen] = useState(false);
   const [stats, setStats] = useState<PlayerStats>(() => loadPlayerStats());
   const [earnedStageStars, setEarnedStageStars] = useState<number | null>(null);
@@ -397,6 +413,8 @@ function App() {
       window.clearTimeout(autoCollectTimerRef.current);
       autoCollectTimerRef.current = null;
     }
+    const winnerId = resolveTrickWinnerId(pendingTrick) ?? round.turnId;
+    setCollectingWinnerId(winnerId);
     setIsCollectingTrick(true);
     if (collectTimerRef.current !== null) {
       window.clearTimeout(collectTimerRef.current);
@@ -404,9 +422,10 @@ function App() {
     collectTimerRef.current = window.setTimeout(() => {
       setEngine((prev) => collectPendingTrick(prev, false, activeMode));
       setIsCollectingTrick(false);
+      setCollectingWinnerId(null);
       collectTimerRef.current = null;
     }, 760);
-  }, [pendingTrick, isCollectingTrick, activeMode]);
+  }, [pendingTrick, isCollectingTrick, activeMode, round.turnId]);
 
   useEffect(() => {
     if (!pendingTrick || isCollectingTrick) return;
@@ -623,6 +642,19 @@ function App() {
     return list;
   }, [minBid]);
 
+  const bidFeedItems = useMemo(() => {
+    if (phase !== 'bidding' && phase !== 'trump_selection') return [];
+    return round.bidHistory.slice(-4).map((entry, idx) => {
+      const pid = entry.playerId;
+      const name =
+        pid === 'south'
+          ? user?.username.split(' ')[0] ?? 'Sen'
+          : players[pid].name.split(' ')[0];
+      const text = entry.bid === 0 ? 'Pas' : `${entry.bid}`;
+      return { key: `${pid}-${idx}`, label: `${name}: ${text}` };
+    });
+  }, [phase, round.bidHistory, players, user?.username]);
+
   const handleLogin = (profile: UserProfile) => {
     saveUser(profile);
     setUser(profile);
@@ -665,6 +697,7 @@ function App() {
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
     setIsCollectingTrick(false);
+    setCollectingWinnerId(null);
     setSession({ kind: 'quick', config });
 
     const sceneKey = resolveQuickSceneKey(config, progress.equippedTheme);
@@ -686,6 +719,7 @@ function App() {
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
     setIsCollectingTrick(false);
+    setCollectingWinnerId(null);
 
     const region = ARCADE_REGIONS.find((r) => r.id === stage.regionId);
     const sceneKey = resolveSceneKey(region?.themeKey, progress.equippedTheme);
@@ -755,6 +789,7 @@ function App() {
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
     setIsCollectingTrick(false);
+    setCollectingWinnerId(null);
     if (
       session.kind === 'arcade' &&
       session.stage &&
@@ -1001,7 +1036,11 @@ function App() {
             <div
               className={`batak-trick-zone ${
                 pendingTrick ? 'awaiting-collect' : ''
-              } ${isCollectingTrick ? 'collecting' : ''}`}
+              } ${
+                isCollectingTrick
+                  ? `collecting winner-${collectingWinnerId ?? 'south'}`
+                  : ''
+              }`}
             >
               {orderedTrick.map((play, idx) => {
                 const offset =
@@ -1246,6 +1285,16 @@ function App() {
       )}
 
       <footer className="batak-hand-area">
+        {bidFeedItems.length > 0 && (
+          <div className="batak-bid-ticker" aria-live="polite">
+            {bidFeedItems.map((item) => (
+              <span key={item.key} className="batak-bid-chip">
+                {item.label}
+              </span>
+            ))}
+          </div>
+        )}
+
         <div className="batak-hand-info">
           <span className="batak-hand-user">
             {userAvatarUrl && !userAvatarFailed ? (
@@ -1288,8 +1337,8 @@ function App() {
             const isDragging = dragState?.cardId === card.id;
             const centerIdx = (humanPlayer.hand.length - 1) / 2;
             const offset = idx - centerIdx;
-            const fanRotate = offset * 1.05;
-            const fanLift = Math.abs(offset) * 0.75;
+            const fanRotate = offset * 0.9;
+            const fanLift = Math.abs(offset) * 0.65;
 
             return (
               <button
