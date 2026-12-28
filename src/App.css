@@ -235,7 +235,7 @@ body,
   overflow: hidden;
 }
 
-/* Masa — Yatay 16:9 Görselleri Dikey Telefon Ekranına Göre 90° Döndür */
+/* Masa — Tüm Detaylarıyla Görünür (Kırpılmadan 90° Sığdırma) */
 .batak-table {
   position: relative;
   overflow: hidden;
@@ -249,34 +249,29 @@ body,
   gap: 8px;
   padding: 12px 8px;
   border-radius: 26px;
-  background: radial-gradient(ellipse at 50% 42%, var(--felt-center) 0%, var(--felt-mid) 62%, var(--felt-edge) 100%);
+  background: radial-gradient(ellipse at 50% 45%, var(--felt-mid) 0%, var(--felt-edge) 100%);
   border: 3px solid var(--rail-color);
   box-shadow:
-    inset 0 0 28px rgba(0, 0, 0, 0.55),
-    0 10px 26px rgba(0, 0, 0, 0.48);
+    inset 0 0 28px rgba(0, 0, 0, 0.65),
+    0 10px 26px rgba(0, 0, 0, 0.52);
 }
 
-/* 90° Döndürülmüş Masa Görseli Katmanı */
 .batak-table::before {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 100vh;
-  height: 100vw;
-  min-width: 100%;
-  min-height: 100%;
-  max-width: none;
-  max-height: none;
+  /* 16:9 yatay görseli 90° döndürünce en-boy oranı: yükseklik = en, genişlik = boy * (16/9) */
+  width: min(112dvh, 210%);
+  height: min(100%, 63dvh);
   transform: translate(-50%, -50%) rotate(90deg);
   background-position: center;
   background-repeat: no-repeat;
-  background-size: cover;
+  background-size: contain;
   pointer-events: none;
   z-index: 0;
 }
 
-/* Tema bazlı public/ masa görselleri */
 .batak-shell.theme-student_flat .batak-table::before {
   background-image: url('/student_table_3d.jpg');
 }
@@ -293,7 +288,6 @@ body,
   background-image: url('/casino_table_3d.jpg');
 }
 
-/* Hafif karartma ve iç çerçeve (kartların/rozetlerin okunabilirliği için) */
 .batak-table::after {
   content: '';
   position: absolute;
@@ -302,8 +296,8 @@ body,
   border: 1px solid rgba(253, 230, 138, 0.16);
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(0, 0, 0, 0.04) 24%,
-    rgba(0, 0, 0, 0.36) 100%
+    transparent 35%,
+    rgba(0, 0, 0, 0.28) 100%
   );
   pointer-events: none;
   z-index: 1;
@@ -429,37 +423,6 @@ body,
   display: none;
 }
 
-.batak-table-accessories {
-  grid-row: 3;
-  z-index: 3;
-  justify-self: center;
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  max-width: 100%;
-  margin-top: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.batak-table-accessories::-webkit-scrollbar {
-  display: none;
-}
-
-.batak-table-accessories span {
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 8.5px;
-  font-weight: 700;
-  background: rgba(2, 6, 23, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #e2e8f0;
-  white-space: nowrap;
-}
-
 /* Orta El (Trick) Alanı — Görseldeki Çembere Tam Merkez */
 .batak-trick-zone {
   grid-column: 2;
@@ -471,7 +434,7 @@ body,
   max-width: 116px;
   margin: 0;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(2, 24, 19, 0.36) 0%, rgba(2, 24, 19, 0.1) 72%, transparent 100%);
+  background: radial-gradient(circle, rgba(2, 24, 19, 0.28) 0%, rgba(2, 24, 19, 0.08) 72%, transparent 100%);
   border: 1.5px dashed rgba(253, 230, 138, 0.52);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -705,6 +668,35 @@ body,
   font-size: 11px;
   color: #a7f3d0;
   padding: 0 4px;
+}
+
+.batak-hand-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.batak-hand-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1px solid rgba(251, 191, 36, 0.7);
+}
+
+.batak-hand-monogram {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #0f172a;
+  background: var(--gold-bright);
 }
 
 .batak-hand-info strong {
