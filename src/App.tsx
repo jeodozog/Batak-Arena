@@ -42,7 +42,7 @@ import {
 } from './engine/account';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { ARCADE_REGIONS, type ArcadeStage } from './data/arcade';
-import type { BadgeId, TableThemeId } from './data/rewards';
+import { BADGE_SHOP, type BadgeId, type TableThemeId } from './data/rewards';
 import {
   pickRoamingBots,
   resolveSceneKey,
@@ -267,6 +267,7 @@ function App() {
   const [earnedStageStars, setEarnedStageStars] = useState<number | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [userAvatarFailed, setUserAvatarFailed] = useState(false);
   const recordedMatchRef = useRef(false);
   const recordedArcadeRef = useRef(false);
   const roamCounterRef = useRef(1);
@@ -301,6 +302,22 @@ function App() {
   const themeClass = `theme-${activeSceneKey}`;
   const activeMode =
     session.kind === 'arcade' ? 'single_auction' : session.config.mode;
+
+  const userAvatarUrl = useMemo(() => {
+    if (!user) return undefined;
+    const raw = (user as { avatarUrl?: string; avatar_url?: string }).avatarUrl ??
+      (user as { avatarUrl?: string; avatar_url?: string }).avatar_url;
+    return raw && raw.trim().length > 0 ? raw : undefined;
+  }, [user]);
+
+  const equippedBadgeItem = useMemo(
+    () => BADGE_SHOP.find((b) => b.id === progress.equippedBadge) ?? null,
+    [progress.equippedBadge],
+  );
+
+  useEffect(() => {
+    setUserAvatarFailed(false);
+  }, [userAvatarUrl]);
 
   const triggerDealAnimation = () => {
     setSelectedCardId(null);
@@ -954,10 +971,6 @@ function App() {
             />
           </div>
 
-          <div className="batak-table-accessories" aria-hidden="true">
-            <span>{activeScene.clothLabel}</span>
-          </div>
-
           {!isDealing &&
             !pendingTrick &&
             !isCollectingTrick &&
@@ -1127,7 +1140,7 @@ function App() {
                   return (
                     <tr key={id}>
                       <td>
-                        {p.name.split(' ')[0]}
+                        {id === 'south' ? user.username : p.name.split(' ')[0]}
                         {isBidder && ' ★'}
                       </td>
                       <td>
@@ -1161,10 +1174,31 @@ function App() {
 
       <footer className="batak-hand-area">
         <div className="batak-hand-info">
-          <span>
-            Elin ({humanPlayer.hand.length} kart) — El:{' '}
-            <strong>{humanPlayer.tricksWon}</strong>
-            {round.highestBidderId === 'south' && ` / Hedef: ${round.highestBid}`}
+          <span className="batak-hand-user">
+            {userAvatarUrl && !userAvatarFailed ? (
+              <img
+                src={userAvatarUrl}
+                alt={user.username}
+                className="batak-hand-avatar"
+                onError={() => setUserAvatarFailed(true)}
+              />
+            ) : (
+              <span className="batak-hand-monogram">
+                {user.username.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <span>{user.username}</span>
+            {equippedBadgeItem && (
+              <span title={equippedBadgeItem.name}>
+                {equippedBadgeItem.icon}
+              </span>
+            )}
+            <span>•</span>
+            <span>
+              El: <strong>{humanPlayer.tricksWon}</strong>
+              {round.highestBidderId === 'south' &&
+                ` / Hedef: ${round.highestBid}`}
+            </span>
           </span>
           {isSouthTurnToPlay && (
             <span className="batak-hand-hint">
