@@ -7,25 +7,26 @@ interface Props {
   isTurnSouth?: boolean;
 }
 
-const SCENE_PALETTE: Record<
-  TableSceneKey,
-  {
-    clothBg: string;
-    lineA: string;
-    lineB: string;
-    railColor: number;
-    lampColor: number;
-    lampIntensity: number;
-  }
-> = {
-  student_flat: {
-    clothBg: '#6b282b',
-    lineA: 'rgba(255, 248, 220, 0.22)',
-    lineB: 'rgba(245, 158, 11, 0.28)',
-    railColor: 0x4a2e1b,
-    lampColor: 0xffd28a,
-    lampIntensity: 2.2,
-  },
+interface ScenePalette {
+  clothBg: string;
+  lineA: string;
+  lineB: string;
+  railColor: number;
+  lampColor: number;
+  lampIntensity: number;
+}
+
+const DEFAULT_PALETTE: ScenePalette = {
+  clothBg: '#6b282b',
+  lineA: 'rgba(255, 248, 220, 0.22)',
+  lineB: 'rgba(245, 158, 11, 0.28)',
+  railColor: 0x4a2e1b,
+  lampColor: 0xffd28a,
+  lampIntensity: 2.2,
+};
+
+const SCENE_PALETTE: Partial<Record<TableSceneKey, ScenePalette>> = {
+  student_flat: DEFAULT_PALETTE,
   neighborhood_cafe: {
     clothBg: '#0f5c41',
     lineA: 'rgba(209, 250, 229, 0.16)',
@@ -33,14 +34,6 @@ const SCENE_PALETTE: Record<
     railColor: 0x3a2113,
     lampColor: 0xffe4b5,
     lampIntensity: 1.9,
-  },
-  turkish_casino: {
-    clothBg: '#2e1463',
-    lineA: 'rgba(253, 224, 71, 0.2)',
-    lineB: 'rgba(245, 158, 11, 0.28)',
-    railColor: 0x2b140c,
-    lampColor: 0xfde68a,
-    lampIntensity: 2.4,
   },
   emerald: {
     clothBg: '#0b4f39',
@@ -76,7 +69,7 @@ const SCENE_PALETTE: Record<
   },
 };
 
-function createPlaidTexture(palette: (typeof SCENE_PALETTE)[TableSceneKey]) {
+function createPlaidTexture(palette: ScenePalette) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -123,7 +116,7 @@ export function StudentFlatTable3D({ sceneKey, isTurnSouth = false }: Props) {
     const container = hostRef.current;
     if (!container) return;
 
-    const palette = SCENE_PALETTE[sceneKey] ?? SCENE_PALETTE.student_flat;
+    const palette = SCENE_PALETTE[sceneKey] ?? DEFAULT_PALETTE;
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
 
@@ -175,7 +168,6 @@ export function StudentFlatTable3D({ sceneKey, isTurnSouth = false }: Props) {
     const clothTex = createPlaidTexture(palette);
     const tableGroup = new THREE.Group();
 
-    // Masa üstü (ekose örtü)
     const topGeo = new THREE.BoxGeometry(5.2, 0.22, 7.2);
     const topMat = new THREE.MeshStandardMaterial({
       map: clothTex,
@@ -186,7 +178,6 @@ export function StudentFlatTable3D({ sceneKey, isTurnSouth = false }: Props) {
     topMesh.receiveShadow = true;
     tableGroup.add(topMesh);
 
-    // Ahşap kenar çerçevesi
     const railMat = new THREE.MeshStandardMaterial({
       color: palette.railColor,
       roughness: 0.62,
@@ -209,7 +200,6 @@ export function StudentFlatTable3D({ sceneKey, isTurnSouth = false }: Props) {
 
     tableGroup.add(northRail, southRail, westRail, eastRail);
 
-    // Öğrenci evi masa detayı: sol-üst köşede seramik kupa
     const mugMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
       roughness: 0.35,
@@ -222,7 +212,6 @@ export function StudentFlatTable3D({ sceneKey, isTurnSouth = false }: Props) {
     mug.castShadow = true;
     tableGroup.add(mug);
 
-    // Orta el halkası (ince parlak çizgi)
     const ringGeo = new THREE.RingGeometry(0.96, 1.03, 40);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xfde68a,
@@ -261,9 +250,7 @@ export function StudentFlatTable3D({ sceneKey, isTurnSouth = false }: Props) {
       rafId = window.requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
-      // Çok hafif canlılık: lamba titremesi ve mikro kamera nefesi
-      lampLight.intensity =
-        palette.lampIntensity + Math.sin(t * 2.1) * 0.08;
+      lampLight.intensity = palette.lampIntensity + Math.sin(t * 2.1) * 0.08;
       centerRing.material.opacity = turnRef.current
         ? 0.48 + Math.sin(t * 3.4) * 0.12
         : 0.28;
