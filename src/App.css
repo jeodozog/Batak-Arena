@@ -314,11 +314,7 @@ body,
 .batak-shell.theme-navy .batak-table::before,
 .batak-shell.theme-las_vegas .batak-table::before,
 .batak-shell.theme-burgundy .batak-table::before {
-  background-image: image-set(
-    url('/casino_table_3d.jpg') type('image/jpeg'),
-    url('/casino_table_3d.png') type('image/png'),
-    url('/casino_table_3d.webp') type('image/webp')
-  );
+  background-image: url('/casino_table_3d.jpg');
 }
 
 .batak-table::after {
