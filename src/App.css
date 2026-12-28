@@ -209,17 +209,6 @@ body,
   color: #6ee7b7;
 }
 
-.batak-status {
-  margin: 1px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #ffffff;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .batak-header-actions {
   display: flex;
   align-items: center;
@@ -325,7 +314,11 @@ body,
 .batak-shell.theme-navy .batak-table::before,
 .batak-shell.theme-las_vegas .batak-table::before,
 .batak-shell.theme-burgundy .batak-table::before {
-  background-image: url('/casino_table_3d.jpg');
+  background-image: image-set(
+    url('/casino_table_3d.jpg') type('image/jpeg'),
+    url('/casino_table_3d.png') type('image/png'),
+    url('/casino_table_3d.webp') type('image/webp')
+  );
 }
 
 .batak-table::after {
@@ -525,22 +518,6 @@ body,
   --play-from-y: 120px;
   --collect-x: 0px;
   --collect-y: 130px;
-}
-
-.batak-trick-tag {
-  position: absolute;
-  top: -14px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 1px 5px;
-  border-radius: 999px;
-  font-size: 8.5px;
-  font-weight: 800;
-  color: #fde68a;
-  background: rgba(2, 6, 23, 0.88);
-  border: 1px solid rgba(251, 191, 36, 0.55);
-  white-space: nowrap;
-  z-index: 5;
 }
 
 .batak-trick-slot .batak-card {
