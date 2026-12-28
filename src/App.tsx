@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, PlayerId, Suit } from './engine/types';
 import { getMinValidBid, getValidCards } from './engine/rules';
 import {
@@ -272,10 +272,45 @@ function App() {
   const recordedArcadeRef = useRef(false);
   const roamCounterRef = useRef(1);
   const collectTimerRef = useRef<number | null>(null);
+  const autoCollectTimerRef = useRef<number | null>(null);
 
   const { game, trumpBroken, statusMessage, lastRoundDeltas, pendingTrick } =
     engine;
   const { round, players, phase } = game;
+
+  // Mobil pinch-zoom ve çift dokunuş zoom kilidi
+  useEffect(() => {
+    const preventGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    const preventMultiTouch = (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    };
+    let lastTouchEnd = 0;
+    const preventDoubleTap = (e: TouchEvent) => {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 280) {
+        e.preventDefault();
+      }
+      lastTouchEnd = now;
+    };
+
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('gestureend', preventGesture, { passive: false });
+    document.addEventListener('touchstart', preventMultiTouch, { passive: false });
+    document.addEventListener('touchend', preventDoubleTap, { passive: false });
+
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('gestureend', preventGesture);
+      document.removeEventListener('touchstart', preventMultiTouch);
+      document.removeEventListener('touchend', preventDoubleTap);
+    };
+  }, []);
 
   const activeRegion = useMemo(() => {
     if (session.kind !== 'arcade' || !session.stage) return null;
@@ -343,8 +378,43 @@ function App() {
       if (collectTimerRef.current !== null) {
         window.clearTimeout(collectTimerRef.current);
       }
+      if (autoCollectTimerRef.current !== null) {
+        window.clearTimeout(autoCollectTimerRef.current);
+      }
     };
   }, []);
+
+  const handleCollectTrick = useCallback(() => {
+    if (!pendingTrick || isCollectingTrick) return;
+    if (autoCollectTimerRef.current !== null) {
+      window.clearTimeout(autoCollectTimerRef.current);
+      autoCollectTimerRef.current = null;
+    }
+    setIsCollectingTrick(true);
+    if (collectTimerRef.current !== null) {
+      window.clearTimeout(collectTimerRef.current);
+    }
+    collectTimerRef.current = window.setTimeout(() => {
+      setEngine((prev) => collectPendingTrick(prev, false, activeMode));
+      setIsCollectingTrick(false);
+      collectTimerRef.current = null;
+    }, 760);
+  }, [pendingTrick, isCollectingTrick, activeMode]);
+
+  useEffect(() => {
+    if (!pendingTrick || isCollectingTrick) return;
+    autoCollectTimerRef.current = window.setTimeout(() => {
+      autoCollectTimerRef.current = null;
+      handleCollectTrick();
+    }, 1000);
+
+    return () => {
+      if (autoCollectTimerRef.current !== null) {
+        window.clearTimeout(autoCollectTimerRef.current);
+        autoCollectTimerRef.current = null;
+      }
+    };
+  }, [pendingTrick, isCollectingTrick, handleCollectTrick]);
 
   useEffect(() => {
     if (
@@ -492,7 +562,7 @@ function App() {
 
     const timer = window.setTimeout(() => {
       setEngine((prev) => stepBotTurn(prev, activeMode));
-    }, 650);
+    }, 950);
 
     return () => window.clearTimeout(timer);
   }, [
@@ -719,19 +789,6 @@ function App() {
     triggerDealAnimation();
   };
 
-  const handleCollectTrick = () => {
-    if (!pendingTrick || isCollectingTrick) return;
-    setIsCollectingTrick(true);
-    if (collectTimerRef.current !== null) {
-      window.clearTimeout(collectTimerRef.current);
-    }
-    collectTimerRef.current = window.setTimeout(() => {
-      setEngine((prev) => collectPendingTrick(prev, false, activeMode));
-      setIsCollectingTrick(false);
-      collectTimerRef.current = null;
-    }, 320);
-  };
-
   const playHumanCard = (cardId: string) => {
     setSelectedCardId(null);
     setDragState(null);
@@ -945,6 +1002,10 @@ function App() {
               {orderedTrick.map((play, idx) => {
                 const offset =
                   TRICK_STACK_OFFSETS[idx % TRICK_STACK_OFFSETS.length];
+                const senderLabel =
+                  play.playerId === 'south'
+                    ? user.username.split(' ')[0]
+                    : players[play.playerId].name.split(' ')[0];
                 return (
                   <div
                     key={`${play.playerId}-${play.card.id}`}
@@ -952,10 +1013,13 @@ function App() {
                     style={
                       {
                         zIndex: idx + 1,
-                        transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px)) rotate(${offset.rot}deg)`,
+                        '--stack-x': `${offset.x}px`,
+                        '--stack-y': `${offset.y}px`,
+                        '--stack-rot': `${offset.rot}deg`,
                       } as React.CSSProperties
                     }
                   >
+                    <span className="batak-trick-tag">{senderLabel}</span>
                     <CardFace
                       card={play.card}
                       isTrump={round.trumpSuit === play.card.suit}
@@ -1225,8 +1289,8 @@ function App() {
             const isDragging = dragState?.cardId === card.id;
             const centerIdx = (humanPlayer.hand.length - 1) / 2;
             const offset = idx - centerIdx;
-            const fanRotate = offset * 1.15;
-            const fanLift = Math.abs(offset) * 0.85;
+            const fanRotate = offset * 1.05;
+            const fanLift = Math.abs(offset) * 0.75;
 
             return (
               <button
@@ -1337,9 +1401,7 @@ function PlayerBadge({
   return (
     <div
       className={`batak-player portrait-badge ${isTurn ? 'active-turn' : ''}`}
-      style={
-        profile ? { borderColor: `${profile.accent}77` } : undefined
-      }
+      style={profile ? { borderColor: `${profile.accent}77` } : undefined}
     >
       <div className="batak-player-top">
         {profile?.avatarSrc && !imgFailed ? (
@@ -1352,9 +1414,7 @@ function PlayerBadge({
         ) : (
           <span
             className="player-badge-monogram"
-            style={
-              profile ? { backgroundColor: profile.accent } : undefined
-            }
+            style={profile ? { backgroundColor: profile.accent } : undefined}
           >
             {initial}
           </span>
