@@ -305,20 +305,25 @@ function App() {
 
   const userAvatarUrl = useMemo(() => {
     if (!user) return undefined;
-    const raw = (user as { avatarUrl?: string; avatar_url?: string }).avatarUrl ??
+    const raw =
+      (user as { avatarUrl?: string; avatar_url?: string }).avatarUrl ??
       (user as { avatarUrl?: string; avatar_url?: string }).avatar_url;
     return raw && raw.trim().length > 0 ? raw : undefined;
   }, [user]);
 
   const equippedBadgeIcon = useMemo(() => {
-  const badgeIcons: Partial<Record<BadgeId, string>> = {
-    veteran: '🏅',
-    master: '👑',
-    shark: '🦈',
-    vip: '💎',
-  };
-  return progress.equippedBadge ? badgeIcons[progress.equippedBadge] ?? '★' : null;
-}, [progress.equippedBadge]);
+    if (!progress.equippedBadge) return null;
+    const badgeIcons: Record<string, string> = {
+      veteran: '🏅',
+      master: '👑',
+      shark: '🦈',
+      vip: '💎',
+      rookie: '🌱',
+      ace: '🃏',
+      legend: '🔥',
+    };
+    return badgeIcons[String(progress.equippedBadge)] ?? '★';
+  }, [progress.equippedBadge]);
 
   useEffect(() => {
     setUserAvatarFailed(false);
@@ -1194,8 +1199,8 @@ function App() {
             )}
             <span>{user.username}</span>
             {equippedBadgeIcon && (
-  <span aria-label="Profil rozeti">{equippedBadgeIcon}</span>
-)}
+              <span aria-label="Profil rozeti">{equippedBadgeIcon}</span>
+            )}
             <span>•</span>
             <span>
               El: <strong>{humanPlayer.tricksWon}</strong>
