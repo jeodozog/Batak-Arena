@@ -120,11 +120,6 @@ body,
   --felt-line: rgba(253, 230, 138, 0.36);
   --rail-color: #4a2e1b;
   --rail-highlight: #855838;
-  --cloth-pattern:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(245, 158, 11, 0.1) 20px, transparent 20px);
-  --cloth-size: 22px 22px, 22px 22px, 44px 44px;
 }
 
 .batak-shell.theme-neighborhood_cafe,
@@ -135,8 +130,6 @@ body,
   --felt-line: rgba(167, 243, 208, 0.35);
   --rail-color: #3a2113;
   --rail-highlight: #734427;
-  --cloth-pattern: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
-  --cloth-size: 8px 8px;
 }
 
 .batak-shell.theme-turkish_casino,
@@ -149,8 +142,6 @@ body,
   --felt-line: rgba(253, 224, 71, 0.42);
   --rail-color: #2b140c;
   --rail-highlight: #d97706;
-  --cloth-pattern: radial-gradient(circle at 50% 50%, rgba(253, 224, 71, 0.07) 1px, transparent 1px);
-  --cloth-size: 14px 14px;
 }
 
 /* Üst Bar */
@@ -244,7 +235,7 @@ body,
   overflow: hidden;
 }
 
-/* Masa — Simetrik 3 Satır / 3 Sütun Eksen + 3B Katman */
+/* Masa — Simetrik 3 Satır / 3 Sütun Eksen + Gerçekçi Görsel Arka Plan */
 .batak-table {
   position: relative;
   overflow: hidden;
@@ -256,16 +247,44 @@ body,
   justify-items: center;
   align-items: center;
   gap: 8px;
-  padding: 10px 8px;
+  padding: 12px 8px;
   border-radius: 26px;
-  background:
-    var(--cloth-pattern),
-    radial-gradient(ellipse at 50% 42%, var(--felt-center) 0%, var(--felt-mid) 62%, var(--felt-edge) 100%);
-  background-size: var(--cloth-size), cover;
-  border: 4px solid var(--rail-color);
+  background: radial-gradient(ellipse at 50% 42%, var(--felt-center) 0%, var(--felt-mid) 62%, var(--felt-edge) 100%);
+  border: 3px solid var(--rail-color);
   box-shadow:
-    inset 0 0 0 1.5px var(--rail-highlight),
-    inset 0 10px 26px rgba(0, 0, 0, 0.52);
+    inset 0 0 28px rgba(0, 0, 0, 0.55),
+    0 10px 26px rgba(0, 0, 0, 0.48);
+}
+
+/* Tema bazlı public/ masa görselleri */
+.batak-shell.theme-student_flat .batak-table {
+  background: url('/student_table_3d.jpg') center / cover no-repeat;
+}
+
+.batak-shell.theme-neighborhood_cafe .batak-table,
+.batak-shell.theme-emerald .batak-table {
+  background: url('/kahvehane_table_3d.jpg') center / cover no-repeat;
+}
+
+.batak-shell.theme-turkish_casino .batak-table,
+.batak-shell.theme-navy .batak-table,
+.batak-shell.theme-las_vegas .batak-table,
+.batak-shell.theme-burgundy .batak-table {
+  background: url('/casino_table_3d.jpg') center / cover no-repeat;
+}
+
+/* Hafif kenar karartma (profil kartlarının ve orta çemberin okunabilirliği için) */
+.batak-table::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(0, 0, 0, 0.04) 24%,
+    rgba(0, 0, 0, 0.42) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
 }
 
 .batak-table::after {
@@ -273,40 +292,17 @@ body,
   position: absolute;
   inset: 6px;
   border-radius: 20px;
-  border: 1px dashed var(--felt-line);
+  border: 1px solid rgba(253, 230, 138, 0.16);
   pointer-events: none;
   z-index: 1;
 }
 
-.batak-table-3d-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  overflow: hidden;
-}
-
-.batak-table-3d-canvas canvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-}
-
+/* Eski bölge görseli yeni 3B masaları örtmesin */
 .batak-table-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.14;
-  pointer-events: none;
-  z-index: 1;
+  display: none;
 }
 
-.batak-table > :not(.batak-table-3d-canvas):not(.batak-table-bg) {
+.batak-table > * {
   position: relative;
   z-index: 2;
 }
@@ -315,48 +311,6 @@ body,
   grid-row: 1;
   justify-self: center;
   z-index: 3;
-}
-
-/* Masa Üstü Objeleri */
-.batak-table-props {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.batak-table-prop {
-  position: absolute;
-  max-width: 72px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 3px 6px;
-  border-radius: 9px;
-  background: rgba(10, 14, 20, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  opacity: 0.72;
-  pointer-events: none;
-}
-
-.batak-table-prop-img {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-}
-
-.batak-table-prop-icon {
-  font-size: 15px;
-  line-height: 1;
-}
-
-.batak-table-prop-label {
-  font-size: 7px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #f8fafc;
 }
 
 /* Orta Satır: Sol Kenar | Merkez Oyun Alanı | Sağ Kenar */
@@ -394,12 +348,13 @@ body,
   background: var(--surface-glass);
   border: 1px solid var(--felt-line);
   text-align: center;
+  backdrop-filter: blur(4px);
 }
 
 .batak-player.active-turn {
-  background: rgba(120, 53, 15, 0.88);
+  background: rgba(120, 53, 15, 0.9);
   border-color: #fbbf24;
-  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
 }
 
 .batak-player-top {
@@ -488,13 +443,13 @@ body,
   border-radius: 999px;
   font-size: 8.5px;
   font-weight: 700;
-  background: rgba(2, 6, 23, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #e2e8f0;
   white-space: nowrap;
 }
 
-/* Orta El (Trick) Alanı — Tam Merkez */
+/* Orta El (Trick) Alanı — Görseldeki Çembere Tam Merkez */
 .batak-trick-zone {
   grid-column: 2;
   place-self: center;
@@ -505,12 +460,14 @@ body,
   max-width: 112px;
   margin: 0;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(2, 24, 19, 0.68) 0%, rgba(2, 24, 19, 0.25) 75%, transparent 100%);
-  border: 1px solid var(--felt-line);
+  background: radial-gradient(circle, rgba(2, 24, 19, 0.36) 0%, rgba(2, 24, 19, 0.1) 72%, transparent 100%);
+  border: 1.5px dashed rgba(253, 230, 138, 0.52);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .batak-trick-zone.awaiting-collect {
-  border-color: rgba(251, 191, 36, 0.85);
+  border-color: rgba(251, 191, 36, 0.92);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.28);
 }
 
 .batak-trick-slot {
