@@ -25,7 +25,7 @@ const DEFAULT_PALETTE: ScenePalette = {
   lampIntensity: 2.2,
 };
 
-const SCENE_PALETTE: Partial<Record<TableSceneKey, ScenePalette>> = {
+const SCENE_PALETTE: Record<string, ScenePalette> = {
   student_flat: DEFAULT_PALETTE,
   neighborhood_cafe: {
     clothBg: '#0f5c41',
@@ -34,14 +34,6 @@ const SCENE_PALETTE: Partial<Record<TableSceneKey, ScenePalette>> = {
     railColor: 0x3a2113,
     lampColor: 0xffe4b5,
     lampIntensity: 1.9,
-  },
-  emerald: {
-    clothBg: '#0b4f39',
-    lineA: 'rgba(167, 243, 208, 0.16)',
-    lineB: 'rgba(16, 185, 129, 0.22)',
-    railColor: 0x2f1d12,
-    lampColor: 0xd1fae5,
-    lampIntensity: 1.8,
   },
   navy: {
     clothBg: '#172554',
