@@ -235,7 +235,7 @@ body,
   overflow: hidden;
 }
 
-/* Masa — Simetrik 3 Satır / 3 Sütun Eksen + Gerçekçi Görsel Arka Plan */
+/* Masa — Yatay 16:9 Görselleri Dikey Telefon Ekranına Göre 90° Döndür */
 .batak-table {
   position: relative;
   overflow: hidden;
@@ -256,42 +256,55 @@ body,
     0 10px 26px rgba(0, 0, 0, 0.48);
 }
 
-/* Tema bazlı public/ masa görselleri */
-.batak-shell.theme-student_flat .batak-table {
-  background: url('/student_table_3d.jpg') center / cover no-repeat;
-}
-
-.batak-shell.theme-neighborhood_cafe .batak-table,
-.batak-shell.theme-emerald .batak-table {
-  background: url('/kahvehane_table_3d.jpg') center / cover no-repeat;
-}
-
-.batak-shell.theme-turkish_casino .batak-table,
-.batak-shell.theme-navy .batak-table,
-.batak-shell.theme-las_vegas .batak-table,
-.batak-shell.theme-burgundy .batak-table {
-  background: url('/casino_table_3d.jpg') center / cover no-repeat;
-}
-
+/* 90° Döndürülmüş Masa Görseli Katmanı */
 .batak-table::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(0, 0, 0, 0.04) 24%,
-    rgba(0, 0, 0, 0.42) 100%
-  );
+  left: 50%;
+  top: 50%;
+  width: 100vh;
+  height: 100vw;
+  min-width: 100%;
+  min-height: 100%;
+  max-width: none;
+  max-height: none;
+  transform: translate(-50%, -50%) rotate(90deg);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
   pointer-events: none;
-  z-index: 1;
+  z-index: 0;
 }
 
+/* Tema bazlı public/ masa görselleri */
+.batak-shell.theme-student_flat .batak-table::before {
+  background-image: url('/student_table_3d.jpg');
+}
+
+.batak-shell.theme-neighborhood_cafe .batak-table::before,
+.batak-shell.theme-emerald .batak-table::before {
+  background-image: url('/kahvehane_table_3d.jpg');
+}
+
+.batak-shell.theme-turkish_casino .batak-table::before,
+.batak-shell.theme-navy .batak-table::before,
+.batak-shell.theme-las_vegas .batak-table::before,
+.batak-shell.theme-burgundy .batak-table::before {
+  background-image: url('/casino_table_3d.jpg');
+}
+
+/* Hafif karartma ve iç çerçeve (kartların/rozetlerin okunabilirliği için) */
 .batak-table::after {
   content: '';
   position: absolute;
-  inset: 6px;
-  border-radius: 20px;
+  inset: 0;
+  border-radius: 23px;
   border: 1px solid rgba(253, 230, 138, 0.16);
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(0, 0, 0, 0.04) 24%,
+    rgba(0, 0, 0, 0.36) 100%
+  );
   pointer-events: none;
   z-index: 1;
 }
