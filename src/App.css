@@ -273,7 +273,6 @@ body,
   background: url('/casino_table_3d.jpg') center / cover no-repeat;
 }
 
-/* Hafif kenar karartma (profil kartlarının ve orta çemberin okunabilirliği için) */
 .batak-table::before {
   content: '';
   position: absolute;
@@ -297,7 +296,6 @@ body,
   z-index: 1;
 }
 
-/* Eski bölge görseli yeni 3B masaları örtmesin */
 .batak-table-bg {
   display: none;
 }
@@ -321,7 +319,7 @@ body,
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) 96px;
+  grid-template-columns: 92px minmax(0, 1fr) 92px;
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
@@ -338,10 +336,10 @@ body,
 /* Oyuncu Rozetleri — 3 Bot Eşit Boyut */
 .batak-table .batak-player,
 .batak-middle-row .batak-player {
-  min-width: 96px;
-  width: 96px;
-  max-width: 96px;
-  flex: 0 0 96px;
+  min-width: 92px;
+  width: 92px;
+  max-width: 92px;
+  flex: 0 0 92px;
   margin: 0;
   padding: 4px;
   border-radius: 12px;
@@ -388,7 +386,7 @@ body,
 
 .batak-player .player-badge-avatar {
   width: 100%;
-  height: 52px;
+  height: 48px;
   border-radius: 8px;
   object-fit: cover;
   object-position: center 18%;
@@ -396,8 +394,8 @@ body,
 }
 
 .batak-player .player-badge-monogram {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border-radius: 9px;
   display: inline-grid;
   place-items: center;
@@ -455,9 +453,9 @@ body,
   place-self: center;
   position: relative;
   z-index: 2;
-  width: 112px;
-  height: 112px;
-  max-width: 112px;
+  width: 116px;
+  height: 116px;
+  max-width: 116px;
   margin: 0;
   border-radius: 999px;
   background: radial-gradient(circle, rgba(2, 24, 19, 0.36) 0%, rgba(2, 24, 19, 0.1) 72%, transparent 100%);
@@ -474,8 +472,8 @@ body,
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 44px;
-  height: 66px;
+  width: 52px;
+  height: 78px;
   border: none;
   display: flex;
   align-items: center;
@@ -484,9 +482,9 @@ body,
 }
 
 .batak-trick-slot .batak-card {
-  width: 44px;
-  height: 66px;
-  padding: 2.5px;
+  width: 52px;
+  height: 78px;
+  padding: 3px;
 }
 
 .batak-trick-zone.collecting .batak-trick-slot {
@@ -672,17 +670,17 @@ body,
   color: var(--gold-bright);
 }
 
-/* Alt Alan: Oyuncunun Eli */
+/* Alt Alan: Oyuncunun Eli (Büyütülmüş & Etkileşimli) */
 .batak-hand-area {
   position: relative;
   z-index: 2;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 7px 6px 8px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(2, 44, 34, 0.92), rgba(9, 20, 32, 0.96));
+  gap: 5px;
+  padding: 8px 6px 10px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(2, 44, 34, 0.94), rgba(9, 20, 32, 0.98));
   border: 1px solid var(--felt-line);
 }
 
@@ -690,8 +688,8 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  font-size: 10.5px;
+  gap: 6px;
+  font-size: 11px;
   color: #a7f3d0;
   padding: 0 4px;
 }
@@ -700,24 +698,42 @@ body,
   color: var(--gold-bright);
 }
 
+.batak-hand-hint {
+  font-size: 10px;
+  color: var(--gold-bright);
+  opacity: 0.9;
+}
+
 .batak-hand-cards {
   width: 100%;
+  min-height: 112px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: visible;
-  padding: 12px 6px 4px;
+  padding: 24px 8px 6px;
 }
 
 .batak-card-btn {
+  position: relative;
   flex: 0 0 auto;
   padding: 0;
-  margin-left: clamp(-30px, -4.8vw, -18px);
+  margin-left: clamp(-36px, -5.6vw, -22px);
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: 10px;
+  touch-action: none;
   transform-origin: 50% 100%;
-  transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
+  transform:
+    translate3d(var(--drag-x, 0px), calc(var(--fan-y, 0px) + var(--lift-y, 0px) + var(--drag-y, 0px)), 0)
+    rotate(var(--fan-rot, 0deg))
+    scale(var(--card-scale, 1));
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.batak-card-btn.dragging {
+  transition: none;
+  z-index: 30;
 }
 
 .batak-hand-cards.dealing .batak-card-btn.fanned {
@@ -732,24 +748,43 @@ body,
   cursor: pointer;
 }
 
+@media (hover: hover) {
+  .batak-card-btn.playable:hover {
+    --lift-y: -18px;
+    --card-scale: 1.08;
+    z-index: 20;
+  }
+}
+
+.batak-card-btn.selected {
+  --lift-y: -22px;
+  --card-scale: 1.1;
+  z-index: 25;
+}
+
 .batak-card-btn.playable .batak-card {
   border-color: #fde68a;
-  box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.8), 0 0 10px rgba(253, 224, 71, 0.35);
+  box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.85), 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.batak-card-btn.selected .batak-card {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #fbbf24, 0 12px 22px rgba(0, 0, 0, 0.65);
 }
 
 .batak-card-btn.dimmed {
-  opacity: 0.5;
+  opacity: 0.52;
 }
 
 .batak-card {
   position: relative;
-  width: 44px;
-  height: 66px;
-  padding: 3px;
-  border-radius: 8px;
+  width: 58px;
+  height: 86px;
+  padding: 4px;
+  border-radius: 10px;
   background: linear-gradient(170deg, #ffffff 0%, #fafaf9 75%, #e7e5e4 100%);
-  border: 1px solid #94a3b8;
-  box-shadow: -2px 3px 8px rgba(0, 0, 0, 0.42);
+  border: 1.2px solid #94a3b8;
+  box-shadow: -2px 4px 10px rgba(0, 0, 0, 0.48);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -758,15 +793,15 @@ body,
 }
 
 .batak-card.is-trump {
-  border: 1.5px solid #f59e0b;
+  border: 1.8px solid #f59e0b;
 }
 
 .batak-card.is-trump::before {
   content: '★';
   position: absolute;
   top: 2px;
-  right: 2px;
-  font-size: 6.5px;
+  right: 3px;
+  font-size: 9px;
   color: #d97706;
   line-height: 1;
   z-index: 3;
@@ -787,9 +822,9 @@ body,
   flex-direction: column;
   align-items: center;
   width: fit-content;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 900;
-  line-height: 0.95;
+  line-height: 0.98;
 }
 
 .batak-card-corner.bottom {
@@ -805,7 +840,7 @@ body,
 
 .batak-pip {
   position: absolute;
-  font-size: 6.5px;
+  font-size: 9.5px;
   line-height: 1;
 }
 
@@ -814,7 +849,7 @@ body,
   flex: 1;
   width: 100%;
   margin: 1px 0;
-  border-radius: 3px;
+  border-radius: 4px;
   overflow: hidden;
 }
 
@@ -826,7 +861,7 @@ body,
 }
 
 .batak-card-center.ace {
-  font-size: 16px;
+  font-size: 24px;
   line-height: 1;
   text-align: center;
 }
