@@ -42,7 +42,7 @@ import {
 } from './engine/account';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { ARCADE_REGIONS, type ArcadeStage } from './data/arcade';
-import { BADGE_SHOP, type BadgeId, type TableThemeId } from './data/rewards';
+import type { BadgeId, TableThemeId } from './data/rewards';
 import {
   pickRoamingBots,
   resolveSceneKey,
@@ -310,10 +310,15 @@ function App() {
     return raw && raw.trim().length > 0 ? raw : undefined;
   }, [user]);
 
-  const equippedBadgeItem = useMemo(
-    () => BADGE_SHOP.find((b) => b.id === progress.equippedBadge) ?? null,
-    [progress.equippedBadge],
-  );
+  const equippedBadgeIcon = useMemo(() => {
+  const badgeIcons: Partial<Record<BadgeId, string>> = {
+    veteran: '🏅',
+    master: '👑',
+    shark: '🦈',
+    vip: '💎',
+  };
+  return progress.equippedBadge ? badgeIcons[progress.equippedBadge] ?? '★' : null;
+}, [progress.equippedBadge]);
 
   useEffect(() => {
     setUserAvatarFailed(false);
@@ -1188,11 +1193,9 @@ function App() {
               </span>
             )}
             <span>{user.username}</span>
-            {equippedBadgeItem && (
-              <span title={equippedBadgeItem.name}>
-                {equippedBadgeItem.icon}
-              </span>
-            )}
+            {equippedBadgeIcon && (
+  <span aria-label="Profil rozeti">{equippedBadgeIcon}</span>
+)}
             <span>•</span>
             <span>
               El: <strong>{humanPlayer.tricksWon}</strong>
