@@ -69,6 +69,14 @@ interface ActiveSession {
   stageGlobalIndex?: number;
 }
 
+interface DragState {
+  cardId: string;
+  startX: number;
+  startY: number;
+  dx: number;
+  dy: number;
+}
+
 const SUIT_META: Record<Suit, { symbol: string; label: string; isRed: boolean }> = {
   spades: { symbol: '♠', label: 'Maça', isRed: false },
   hearts: { symbol: '♥', label: 'Kupa', isRed: true },
@@ -257,6 +265,8 @@ function App() {
   const [isScoreDrawerOpen, setIsScoreDrawerOpen] = useState(false);
   const [stats, setStats] = useState<PlayerStats>(() => loadPlayerStats());
   const [earnedStageStars, setEarnedStageStars] = useState<number | null>(null);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
   const recordedMatchRef = useRef(false);
   const recordedArcadeRef = useRef(false);
   const roamCounterRef = useRef(1);
@@ -293,6 +303,8 @@ function App() {
     session.kind === 'arcade' ? 'single_auction' : session.config.mode;
 
   const triggerDealAnimation = () => {
+    setSelectedCardId(null);
+    setDragState(null);
     setIsDealing(true);
     window.setTimeout(() => {
       setIsDealing(false);
@@ -306,6 +318,19 @@ function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      isDealing ||
+      pendingTrick ||
+      isCollectingTrick ||
+      phase !== 'playing' ||
+      round.turnId !== 'south'
+    ) {
+      setSelectedCardId(null);
+      setDragState(null);
+    }
+  }, [isDealing, pendingTrick, isCollectingTrick, phase, round.turnId]);
 
   useEffect(() => {
     if (!initialUser || initialUser.isGuest) return;
@@ -680,6 +705,12 @@ function App() {
     }, 320);
   };
 
+  const playHumanCard = (cardId: string) => {
+    setSelectedCardId(null);
+    setDragState(null);
+    setEngine((prev) => playCard(prev, 'south', cardId, false, activeMode));
+  };
+
   if (screen === 'auth' || !user) {
     return (
       <div className={`batak-shell lobby-shell ${themeClass}`}>
@@ -761,6 +792,13 @@ function App() {
   const isArcadeFinalOver =
     session.kind === 'arcade' &&
     (session.stage?.isFullMatch ? phase === 'match_over' : phase === 'round_over');
+
+  const isSouthTurnToPlay =
+    !isDealing &&
+    !pendingTrick &&
+    !isCollectingTrick &&
+    phase === 'playing' &&
+    round.turnId === 'south';
 
   const orderedTrick = round.currentTrick;
 
@@ -1128,29 +1166,21 @@ function App() {
             <strong>{humanPlayer.tricksWon}</strong>
             {round.highestBidderId === 'south' && ` / Hedef: ${round.highestBid}`}
           </span>
-          {!isDealing &&
-            !pendingTrick &&
-            !isCollectingTrick &&
-            phase === 'playing' &&
-            round.turnId === 'south' && <strong>Sıra sende</strong>}
+          {isSouthTurnToPlay && (
+            <span className="batak-hand-hint">
+              {selectedCardId
+                ? 'Atmak için tekrar dokun veya yukarı çek'
+                : 'Yukarı çek veya 2x dokun'}
+            </span>
+          )}
         </div>
 
         <div className={`batak-hand-cards ${isDealing ? 'dealing' : ''}`}>
           {humanPlayer.hand.map((card, idx) => {
-            const isPlayable =
-              !isDealing &&
-              !pendingTrick &&
-              !isCollectingTrick &&
-              phase === 'playing' &&
-              round.turnId === 'south' &&
-              validCardIds.has(card.id);
-            const dimmed =
-              !isDealing &&
-              !pendingTrick &&
-              !isCollectingTrick &&
-              phase === 'playing' &&
-              round.turnId === 'south' &&
-              !isPlayable;
+            const isPlayable = isSouthTurnToPlay && validCardIds.has(card.id);
+            const dimmed = isSouthTurnToPlay && !isPlayable;
+            const isSelected = selectedCardId === card.id && isPlayable;
+            const isDragging = dragState?.cardId === card.id;
             const centerIdx = (humanPlayer.hand.length - 1) / 2;
             const offset = idx - centerIdx;
             const fanRotate = offset * 1.15;
@@ -1161,25 +1191,71 @@ function App() {
                 key={card.id}
                 type="button"
                 aria-disabled={!isPlayable && !pendingTrick}
-                onClick={() => {
+                onPointerDown={(e) => {
+                  if (pendingTrick || !isPlayable) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setDragState({
+                    cardId: card.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    dx: 0,
+                    dy: 0,
+                  });
+                }}
+                onPointerMove={(e) => {
+                  if (!dragState || dragState.cardId !== card.id) return;
+                  const dx = e.clientX - dragState.startX;
+                  const dy = Math.min(12, e.clientY - dragState.startY);
+                  setDragState((prev) => (prev ? { ...prev, dx, dy } : null));
+                }}
+                onPointerUp={(e) => {
                   if (pendingTrick) {
                     handleCollectTrick();
                     return;
                   }
                   if (!isPlayable) return;
-                  setEngine((prev) =>
-                    playCard(prev, 'south', card.id, false, activeMode),
-                  );
+
+                  const activeDrag =
+                    dragState?.cardId === card.id ? dragState : null;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+
+                  if (activeDrag && activeDrag.dy <= -36) {
+                    playHumanCard(card.id);
+                    return;
+                  }
+
+                  const movedFar =
+                    activeDrag &&
+                    (Math.abs(activeDrag.dx) > 10 ||
+                      Math.abs(activeDrag.dy) > 10);
+                  setDragState(null);
+                  if (movedFar) return;
+
+                  if (selectedCardId === card.id) {
+                    playHumanCard(card.id);
+                  } else {
+                    setSelectedCardId(card.id);
+                  }
+                }}
+                onPointerCancel={() => {
+                  setDragState(null);
                 }}
                 style={
                   {
                     '--fan-rot': `${fanRotate}deg`,
                     '--fan-y': `${fanLift}px`,
                     '--deal-delay': `${idx * 45}ms`,
+                    '--drag-x': isDragging ? `${dragState.dx}px` : '0px',
+                    '--drag-y': isDragging ? `${dragState.dy}px` : '0px',
+                    zIndex: isDragging ? 30 : isSelected ? 25 : idx + 1,
                   } as React.CSSProperties
                 }
                 className={`batak-card-btn fanned ${
                   isPlayable ? 'playable' : ''
+                } ${isSelected ? 'selected' : ''} ${
+                  isDragging ? 'dragging' : ''
                 } ${dimmed ? 'dimmed' : ''}`}
               >
                 <CardFace
