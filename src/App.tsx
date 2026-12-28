@@ -58,7 +58,6 @@ import {
   StarShopScreen,
   type QuickMatchConfig,
 } from './components/LobbyScreens';
-import { StudentFlatTable3D } from './components/StudentFlatTable3D';
 import './App.css';
 
 type Screen = 'auth' | 'lobby' | 'arcade_map' | 'quick_setup' | 'shop' | 'game';
@@ -255,7 +254,6 @@ function App() {
   );
   const [isDealing, setIsDealing] = useState(false);
   const [isCollectingTrick, setIsCollectingTrick] = useState(false);
-  const [tableImgFailed, setTableImgFailed] = useState(false);
   const [isScoreDrawerOpen, setIsScoreDrawerOpen] = useState(false);
   const [stats, setStats] = useState<PlayerStats>(() => loadPlayerStats());
   const [earnedStageStars, setEarnedStageStars] = useState<number | null>(null);
@@ -538,7 +536,6 @@ function App() {
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
     setIsCollectingTrick(false);
-    setTableImgFailed(false);
     setSession({ kind: 'quick', config });
 
     const sceneKey = resolveQuickSceneKey(config, progress.equippedTheme);
@@ -560,7 +557,6 @@ function App() {
     recordedArcadeRef.current = false;
     setEarnedStageStars(null);
     setIsCollectingTrick(false);
-    setTableImgFailed(false);
 
     const region = ARCADE_REGIONS.find((r) => r.id === stage.regionId);
     const sceneKey = resolveSceneKey(region?.themeKey, progress.equippedTheme);
@@ -845,28 +841,6 @@ function App() {
 
       <main className="batak-main">
         <section className="batak-table batak-table-3d">
-          <StudentFlatTable3D
-            sceneKey={activeSceneKey}
-            isTurnSouth={
-              !isDealing &&
-              !pendingTrick &&
-              !isCollectingTrick &&
-              phase === 'playing' &&
-              round.turnId === 'south'
-            }
-          />
-          <div className="batak-table-rim" aria-hidden="true" />
-          <div className="batak-table-surface" aria-hidden="true" />
-
-          {activeRegion && !tableImgFailed && (
-            <img
-              src={activeRegion.tableImage}
-              alt={activeRegion.name}
-              className="batak-table-bg"
-              onError={() => setTableImgFailed(true)}
-            />
-          )}
-
           <PlayerBadge
             player={players.north}
             profile={getBotProfile('north')}
