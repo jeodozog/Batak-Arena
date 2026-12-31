@@ -27,27 +27,27 @@ const PERSONALITY_CONFIG: Record<
   }
 > = {
   cautious: {
-    bidOffset: -0.9,
-    partnerBaseTricks: 1.8,
-    riskFactor: 0.35,
-    randomness: 0.25,
-    pairedAggression: 0.28,
+    bidOffset: -0.45,
+    partnerBaseTricks: 2.5,
+    riskFactor: 0.45,
+    randomness: 0.3,
+    pairedAggression: 0.42,
     pairedCap: 10,
   },
   balanced: {
-    bidOffset: -0.4,
-    partnerBaseTricks: 2.3,
-    riskFactor: 0.6,
-    randomness: 0.35,
-    pairedAggression: 0.48,
+    bidOffset: 0.0,
+    partnerBaseTricks: 3.1,
+    riskFactor: 0.78,
+    randomness: 0.42,
+    pairedAggression: 0.65,
     pairedCap: 11,
   },
   aggressive: {
-    bidOffset: 0.1,
-    partnerBaseTricks: 2.9,
-    riskFactor: 0.95,
-    randomness: 0.45,
-    pairedAggression: 0.68,
+    bidOffset: 0.55,
+    partnerBaseTricks: 3.6,
+    riskFactor: 1.2,
+    randomness: 0.55,
+    pairedAggression: 0.82,
     pairedCap: 12,
   },
 };
@@ -63,16 +63,16 @@ export function evaluateHandForSuit(hand: readonly Card[], trumpSuit: Suit): num
     const hasQueen = cards.some((c) => c.rank === 12);
 
     if (suit === trumpSuit) {
-      score += count * 0.78;
-      if (hasAce) score += 0.85;
-      if (hasKing) score += 0.55;
-      if (hasQueen) score += 0.25;
+      score += count * 0.85;
+      if (hasAce) score += 0.95;
+      if (hasKing) score += 0.65;
+      if (hasQueen) score += 0.35;
     } else {
-      if (hasAce) score += 0.82;
-      if (hasKing && count >= 2) score += 0.42;
-      if (hasQueen && count >= 3) score += 0.15;
-      if (count === 0) score += 0.45;
-      if (count === 1 && !hasAce) score += 0.2;
+      if (hasAce) score += 0.9;
+      if (hasKing && count >= 2) score += 0.5;
+      if (hasQueen && count >= 3) score += 0.22;
+      if (count === 0) score += 0.55;
+      if (count === 1 && !hasAce) score += 0.28;
     }
   }
 
@@ -93,7 +93,7 @@ export function evaluateHand(hand: readonly Card[]): HandEvaluation {
     }
   }
 
-  const estimatedTricks = Math.max(0, Math.min(13, Math.round(bestScore * 0.72)));
+  const estimatedTricks = Math.max(0, Math.min(13, Math.round(bestScore * 0.8)));
 
   return {
     bestSuit,
@@ -120,16 +120,16 @@ export function chooseBotBid(
   const leaderScore = Math.max(...scores);
   const deficit = leaderScore - player.score;
 
-  const positionBonus = state.round.bidHistory.length >= 2 ? 0.2 : 0;
+  const positionBonus = state.round.bidHistory.length >= 2 ? 0.3 : 0.1;
   const riskBonus =
-    deficit > 12 ? Math.min(1.0, ((deficit - 12) / 30) * cfg.riskFactor) : 0;
+    deficit > 8 ? Math.min(1.4, ((deficit - 8) / 25) * cfg.riskFactor) : 0;
   const jitter = (rng() - 0.5) * 2 * cfg.randomness;
 
   if (isPairedAuction) {
-    const partnerSwing = (rng() - 0.5) * 0.9;
+    const partnerSwing = (rng() - 0.45) * 1.1;
     const partnerEstimate = Math.max(
-      1.2,
-      Math.min(3.5, cfg.partnerBaseTricks + partnerSwing),
+      1.8,
+      Math.min(4.2, cfg.partnerBaseTricks + partnerSwing),
     );
     const rawEstimate =
       evalResult.estimatedTricks +
@@ -146,16 +146,16 @@ export function chooseBotBid(
       if (cappedEstimate >= openThreshold) {
         return Math.max(openThreshold, Math.min(13, Math.round(cappedEstimate)));
       }
-      if (rng() < cfg.pairedAggression * 0.18 && evalResult.estimatedTricks >= 4) {
+      if (rng() < cfg.pairedAggression * 0.3 && evalResult.estimatedTricks >= 3) {
         return openThreshold;
       }
       return 0;
     }
 
-    if (cappedEstimate < minBid + 0.15) {
+    if (cappedEstimate < minBid - 0.15) {
       return 0;
     }
-    if (minBid >= 10 && rng() > cfg.pairedAggression * 0.55) {
+    if (minBid >= 11 && rng() > cfg.pairedAggression * 0.7) {
       return 0;
     }
     return Math.max(minBid, Math.min(cfg.pairedCap, Math.round(cappedEstimate)));
@@ -218,7 +218,7 @@ export function chooseBotCard(
     const sorted = pool.slice().sort((a, b) => b.rank - a.rank);
 
     if (personality === 'aggressive') {
-      return rng() < 0.75 ? sorted[0] : sorted[Math.min(1, sorted.length - 1)];
+      return rng() < 0.78 ? sorted[0] : sorted[Math.min(1, sorted.length - 1)];
     }
 
     const safest = sorted.slice().sort((a, b) => {
