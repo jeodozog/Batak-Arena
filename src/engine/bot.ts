@@ -18,11 +18,11 @@ export interface HandEvaluation {
 const PERSONALITY_CONFIG: Record<
   BotPersonality,
   {
-    bidOffset: number; // Tahmini ele eklenecek/çıkarılacak pay
-    partnerBaseTricks: number; // Eşli ihalede ortaktan beklenen temel el
-    riskFactor: number; // Gerideyken risk alma katsayısı
-    randomness: number; // İnsanvari kararsızlık payı
-    pairedAggression: number; // Eşli ihalede 8+ üstüne çıkma iştahı
+    bidOffset: number;
+    partnerBaseTricks: number;
+    riskFactor: number;
+    randomness: number;
+    pairedAggression: number;
   }
 > = {
   cautious: {
@@ -48,9 +48,6 @@ const PERSONALITY_CONFIG: Record<
   },
 };
 
-/**
- * Verilen bir rengin koz seçilmesi halinde ele sağlayacağı tahmini gücü ölçer.
- */
 export function evaluateHandForSuit(hand: readonly Card[], trumpSuit: Suit): number {
   let score = 0;
 
@@ -78,9 +75,6 @@ export function evaluateHandForSuit(hand: readonly Card[], trumpSuit: Suit): num
   return score;
 }
 
-/**
- * Botun elini 4 renge göre değerlendirir ve en uygun kozu + tahmini el sayısını döner.
- */
 export function evaluateHand(hand: readonly Card[]): HandEvaluation {
   const suitScores = {} as Record<Suit, number>;
   let bestSuit: Suit = 'spades';
@@ -104,10 +98,6 @@ export function evaluateHand(hand: readonly Card[]): HandEvaluation {
   };
 }
 
-/**
- * Botun ihale kararını verir.
- * Dönen değer: 0 = Pas, minBid..13 = İhale teklifi.
- */
 export function chooseBotBid(
   state: GameState,
   player: Player,
@@ -126,7 +116,6 @@ export function chooseBotBid(
   const leaderScore = Math.max(...scores);
   const deficit = leaderScore - player.score;
 
-  // Sıra geçtikçe masadaki baskı artar; erken konuşanlar da eşli modda ortak hayaliyle girebilir
   const positionBonus =
     state.round.bidHistory.length >= 2
       ? 0.45
@@ -140,8 +129,7 @@ export function chooseBotBid(
   const jitter = (rng() - 0.5) * 2 * cfg.randomness;
 
   if (isPairedAuction) {
-    // Eşli ihalede bot kendi eline ek olarak ortaktan 3-5 el bekler ve risk alır
-    const partnerSwing = (rng() - 0.35) * 1.8; // Hafif iyimser ortak tahmini
+    const partnerSwing = (rng() - 0.35) * 1.8;
     const partnerEstimate = Math.max(
       1.5,
       Math.min(6.2, cfg.partnerBaseTricks + partnerSwing),
@@ -154,7 +142,6 @@ export function chooseBotBid(
       riskBonus +
       jitter;
 
-    // Henüz kimse 8+ açmadıysa, makul bir elle 8/9 açma şansı tanı
     const openThreshold = Math.max(minBid, 8);
     if (state.round.highestBid === 0) {
       const bluffRoll = rng();
@@ -167,7 +154,6 @@ export function chooseBotBid(
       return 0;
     }
 
-    // Üstüne çıkma: takım tahmini mevcut ihalenin en azından eşiğindeyse artır
     if (teamEstimate < minBid - 0.4) {
       return 0;
     }
@@ -177,7 +163,6 @@ export function chooseBotBid(
     return Math.max(minBid, Math.min(13, Math.round(teamEstimate)));
   }
 
-  // Tekli ihale (eski davranış)
   const targetBid = Math.round(
     evalResult.estimatedTricks + cfg.bidOffset + positionBonus + riskBonus + jitter,
   );
