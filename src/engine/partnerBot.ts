@@ -12,7 +12,7 @@ export interface PairedBotContext {
   dummyPlayer?: Player;
 }
 
-function getPartnerId(playerId: PlayerId): PlayerId {
+export function getPartnerId(playerId: PlayerId): PlayerId {
   return PARTNER_OF[playerId];
 }
 
@@ -58,7 +58,8 @@ function shouldLeadTrumpWithoutBreakInPaired(
   const ownTrumpCount = trumpCards.length;
   const partnerTrumpCount = partner ? countSuitCards(partner.hand, trumpSuit) : 0;
   const dummyTrumpCount = dummyPlayer ? countSuitCards(dummyPlayer.hand, trumpSuit) : 0;
-  const combinedTrumpEstimate = ownTrumpCount + Math.max(partnerTrumpCount, dummyTrumpCount);
+  const combinedTrumpEstimate =
+    ownTrumpCount + Math.max(partnerTrumpCount, dummyTrumpCount);
 
   const ownSideHonors = countHighCardsOutsideTrump(player.hand, trumpSuit);
   const hasStrongTrumpLead = trumpCards.some((c) => c.rank >= 13);
@@ -147,7 +148,6 @@ export function choosePairedBotCard(ctx: PairedBotContext): Card {
         dummyPlayer,
       )
     ) {
-      // Güçlü koz varsa en yükseğiyle çek, yoksa en küçüğüyle yokla
       const sortedTrumps = trumpCards.slice().sort((a, b) => b.rank - a.rank);
       if (sortedTrumps[0].rank >= 13) {
         return sortedTrumps[0];
@@ -167,13 +167,10 @@ export function choosePairedBotCard(ctx: PairedBotContext): Card {
     const pool = nonTrumpValid.length > 0 ? nonTrumpValid : validCards;
     const sortedAsc = pool.slice().sort((a, b) => a.rank - b.rank);
 
-    // Ortak kozla öndeyse en küçük kartı ver
     if (currentWinner.card.suit === trumpSuit) {
       return sortedAsc[0];
     }
 
-    // Ortak yan renkte öndeyse ve elimizde aynı renkten yüksek kart varsa
-    // gereksiz çakmadan kaçın
     const leadSuit = trick[0].card.suit;
     const sameLead = validCards.filter((c) => c.suit === leadSuit);
     if (sameLead.length > 0) {
@@ -183,9 +180,9 @@ export function choosePairedBotCard(ctx: PairedBotContext): Card {
     return sortedAsc[0];
   }
 
-  // Rakip öndeyse ve fallbackCard koz kırılmadan açılmış bir kartsa
-  // oynanmış kart geçmişine göre en düşük geçerli kartı tercih et
-  const playedTrumpCount = playedCardsHistory.filter((c) => c.suit === trumpSuit).length;
+  const playedTrumpCount = playedCardsHistory.filter(
+    (c) => c.suit === trumpSuit,
+  ).length;
   if (playedTrumpCount >= 10 && fallbackCard.suit === trumpSuit) {
     const winningTrumps = validCards.filter((c) => {
       if (c.suit !== trumpSuit) return false;
