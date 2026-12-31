@@ -25,6 +25,11 @@ import {
   chooseBotCardForMode,
   getTeamScores,
 } from './matchModes';
+import {
+  getDummyPlayerId,
+  getEffectiveControllerId,
+  PARTNER_OF,
+} from './partnerDummy';
 
 export const PLAYER_ORDER: readonly PlayerId[] = ['south', 'west', 'north', 'east'];
 
@@ -292,32 +297,51 @@ export function selectTrump(
 }
 
 /**
- * Oyuncunun elinden bir kart oynar. 4. kart düştüğünde eli hemen toplamaz;
- * oyuncunun son kartı görüp tıklayarak toplaması için pendingTrick oluşturur.
+ * Oyuncunun elinden bir kart oynar. Eşli modda açık el sırasındayken
+ * kartı ihaleyi kazanan oyuncu seçer/oynatır.
  */
 export function playCard(
   engine: EngineState,
-  playerId: PlayerId,
+  actorId: PlayerId,
   cardId: string,
   _zeroTrickPenalty = false,
-  _mode: GameModeType = 'single_auction',
+  mode: GameModeType = 'single_auction',
 ): EngineState {
   const { game, pendingTrick } = engine;
   const { round, players } = game;
 
   if (pendingTrick) return engine;
   if (game.phase !== 'playing') return engine;
-  if (round.turnId !== playerId) return engine;
   if (!round.trumpSuit) return engine;
 
-  const player = players[playerId];
-  const card = player.hand.find((c) => c.id === cardId);
+  const dummyId = getDummyPlayerId({
+    mode: mode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+    highestBidderId: round.highestBidderId,
+    turnId: round.turnId,
+    phase: game.phase,
+  });
+
+  const isDummyTurn = dummyId !== null && round.turnId === dummyId;
+  const authorizedActorId = isDummyTurn ? round.highestBidderId : round.turnId;
+
+  if (actorId !== authorizedActorId && actorId !== round.turnId) {
+    return engine;
+  }
+
+  // Açık el sırasındayken doğrudan açık elin kendisi oynatıcı olarak çağrılmamalı
+  if (isDummyTurn && actorId === dummyId && round.highestBidderId !== dummyId) {
+    return engine;
+  }
+
+  const handOwnerId = round.turnId;
+  const handOwner = players[handOwnerId];
+  const card = handOwner.hand.find((c) => c.id === cardId);
   if (!card) return engine;
 
   if (
     !isValidMove(
       card,
-      player.hand,
+      handOwner.hand,
       round.currentTrick,
       round.trumpSuit,
       engine.trumpBroken,
@@ -326,21 +350,26 @@ export function playCard(
     return engine;
   }
 
-  const nextHand = player.hand.filter((c) => c.id !== cardId);
-  const nextTrick = [...round.currentTrick, { playerId, card }];
+  const nextHand = handOwner.hand.filter((c) => c.id !== cardId);
+  const nextTrick = [...round.currentTrick, { playerId: handOwnerId, card }];
   const nextLeadSuit = round.leadSuit ?? card.suit;
   const nextTrumpBroken = engine.trumpBroken || card.suit === round.trumpSuit;
 
   const updatedPlayers: Record<PlayerId, Player> = {
     ...players,
-    [playerId]: {
-      ...player,
+    [handOwnerId]: {
+      ...handOwner,
       hand: nextHand,
     },
   };
 
+  const actorLabel =
+    isDummyTurn && round.highestBidderId
+      ? `${players[round.highestBidderId].name} (açık el: ${handOwner.name})`
+      : handOwner.name;
+
   if (nextTrick.length < 4) {
-    const nextTurnId = getNextPlayerId(PLAYER_ORDER, playerId, 1);
+    const nextTurnId = getNextPlayerId(PLAYER_ORDER, handOwnerId, 1);
     return {
       ...engine,
       trumpBroken: nextTrumpBroken,
@@ -354,7 +383,7 @@ export function playCard(
           currentTrick: nextTrick,
         },
       },
-      statusMessage: `${player.name} ${card.id} oynadı.`,
+      statusMessage: `${actorLabel} ${card.id} oynadı.`,
     };
   }
 
@@ -545,7 +574,8 @@ export function startNextRound(
 }
 
 /**
- * Sıradaki oyuncu botsa tek bir bot hamlesi çalıştırır.
+ * Sıradaki hamleyi yapacak kontrolcü botsa tek bir bot hamlesi çalıştırır.
+ * Eşli modda açık el sırasındayken kartı ihaleyi kazanan oyuncu seçer.
  */
 export function stepBotTurn(
   engine: EngineState,
@@ -557,24 +587,43 @@ export function stepBotTurn(
   if (engine.pendingTrick) return engine;
 
   const { game } = engine;
-  const actor = game.players[game.round.turnId];
-
-  if (!actor || actor.isHuman) return engine;
+  const turnPlayer = game.players[game.round.turnId];
+  if (!turnPlayer) return engine;
 
   if (game.phase === 'bidding') {
-    const bid = chooseBotBid(game, actor, baseMinBid, rng);
-    return submitBid(engine, actor.id, bid, baseMinBid, rng);
+    if (turnPlayer.isHuman) return engine;
+    const bid = chooseBotBid(game, turnPlayer, baseMinBid, rng);
+    return submitBid(engine, turnPlayer.id, bid, baseMinBid, rng);
   }
 
   if (game.phase === 'trump_selection') {
-    const suit = chooseBotTrump(actor);
-    return selectTrump(engine, actor.id, suit);
+    if (turnPlayer.isHuman) return engine;
+    const suit = chooseBotTrump(turnPlayer);
+    return selectTrump(engine, turnPlayer.id, suit);
   }
 
   if (game.phase === 'playing') {
+    const controllerId = getEffectiveControllerId({
+      mode: mode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+      highestBidderId: game.round.highestBidderId,
+      turnId: game.round.turnId,
+      phase: game.phase,
+    });
+    const controller = game.players[controllerId];
+    if (!controller || controller.isHuman) return engine;
+
+    const dummyId = getDummyPlayerId({
+      mode: mode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+      highestBidderId: game.round.highestBidderId,
+      turnId: game.round.turnId,
+      phase: game.phase,
+    });
+    const dummyPlayer = dummyId ? game.players[dummyId] : undefined;
+
+    // Kart her zaman sırası gelen oyuncunun (turnPlayer, yani açık el ise dummy) elinden seçilir
     const baseCard = chooseBotCard(
       game,
-      actor,
+      turnPlayer,
       engine.playedCardsHistory,
       engine.trumpBroken,
       rng,
@@ -582,13 +631,25 @@ export function stepBotTurn(
     const chosenCard = chooseBotCardForMode(
       mode,
       game,
-      actor,
+      turnPlayer,
       engine.playedCardsHistory,
       engine.trumpBroken,
       baseCard,
       rng,
+      dummyPlayer,
     );
-    return playCard(engine, actor.id, chosenCard.id, zeroTrickPenalty, mode);
+
+    // Eğer kontrolcü ihaleyi kazanan botsa ve sıra ortağındaysa actorId olarak controllerId gönderilir
+    const actorId =
+      dummyId &&
+      game.round.turnId === dummyId &&
+      game.round.highestBidderId
+        ? game.round.highestBidderId
+        : PARTNER_OF[controllerId] === turnPlayer.id
+          ? controllerId
+          : turnPlayer.id;
+
+    return playCard(engine, actorId, chosenCard.id, zeroTrickPenalty, mode);
   }
 
   return engine;
