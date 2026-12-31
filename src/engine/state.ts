@@ -638,7 +638,13 @@ export function stepBotTurn(
 
   if (game.phase === 'bidding') {
     if (turnPlayer.isHuman) return engine;
-    const bid = chooseBotBid(game, turnPlayer, baseMinBid, rng);
+    const bid = chooseBotBid(
+      game,
+      turnPlayer,
+      baseMinBid,
+      rng,
+      mode === 'paired_auction',
+    );
     return submitBid(engine, turnPlayer.id, bid, mode, rng);
   }
 
