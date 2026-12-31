@@ -101,12 +101,12 @@ export function evaluateHand(hand: readonly Card[]): HandEvaluation {
 
 /**
  * Botun ihale kararını verir.
- * Dönen değer: 0 = Pas, 5..13 = İhale teklifi.
+ * Dönen değer: 0 = Pas, 8..13 = İhale teklifi.
  */
 export function chooseBotBid(
   state: GameState,
   player: Player,
-  baseMinBid = 5,
+  baseMinBid = 8,
   rng: () => number = Math.random,
 ): number {
   const minBid = getMinValidBid(state.round.highestBid, baseMinBid);
