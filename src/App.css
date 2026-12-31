@@ -1530,3 +1530,86 @@ body,
   background: linear-gradient(180deg, #34d399, #059669);
   color: #022c22;
 }
+/* Açık el (Dummy) — Doğu / Batı düzeltmesi */
+.batak-side-seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.batak-dummy-seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.batak-dummy-seat.pos-north {
+  flex-direction: row;
+  height: 76px;
+  min-width: 240px;
+}
+
+.batak-dummy-seat.pos-west,
+.batak-dummy-seat.pos-east {
+  flex-direction: column;
+  width: 66px;
+  height: auto;
+  min-height: 160px;
+  padding: 4px 0;
+}
+
+.batak-dummy-card-btn {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: default;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+/* Kuzey açık el: yatay yelpaze */
+.batak-dummy-seat.pos-north .batak-dummy-card-btn {
+  width: 48px;
+  height: 68px;
+  margin-left: -28px;
+  transform: rotate(var(--dummy-rot, 0deg));
+}
+
+.batak-dummy-seat.pos-north .batak-dummy-card-btn:first-child {
+  margin-left: 0;
+}
+
+/* Batı / Doğu açık el: dikey, sıkı ve düzgün üst üste binen deste */
+.batak-dummy-seat.pos-west .batak-dummy-card-btn,
+.batak-dummy-seat.pos-east .batak-dummy-card-btn {
+  width: 46px;
+  height: 64px;
+  margin-top: -46px;
+  transform: none;
+}
+
+.batak-dummy-seat.pos-west .batak-dummy-card-btn:first-child,
+.batak-dummy-seat.pos-east .batak-dummy-card-btn:first-child {
+  margin-top: 0;
+}
+
+/* Kartların köşe rakam ve sembollerinin açık elde okunur kalması */
+.batak-dummy-card-btn .batak-card {
+  width: 100%;
+  height: 100%;
+  font-size: 0.72rem;
+}
+
+.batak-dummy-card-btn.playable {
+  cursor: pointer;
+}
+
+.batak-dummy-card-btn.playable:hover {
+  transform: translateY(-6px);
+  z-index: 40 !important;
+}
