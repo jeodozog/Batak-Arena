@@ -95,6 +95,22 @@ const SUIT_META: Record<Suit, { symbol: string; label: string; isRed: boolean }>
   clubs: { symbol: '♣', label: 'Sinek', isRed: false },
 };
 
+// Yelpaze dizilimi: Kupa (♥) -> Maça (♠) -> Karo (♦) -> Sinek (♣)
+const SUIT_FAN_ORDER: Record<Suit, number> = {
+  hearts: 0,
+  spades: 1,
+  diamonds: 2,
+  clubs: 3,
+};
+
+function sortFanCards(cards: readonly Card[]): Card[] {
+  return cards.slice().sort((a, b) => {
+    const suitDiff = SUIT_FAN_ORDER[a.suit] - SUIT_FAN_ORDER[b.suit];
+    if (suitDiff !== 0) return suitDiff;
+    return b.rank - a.rank;
+  });
+}
+
 const PIP_LAYOUTS: Record<number, Array<{ x: number; y: number; invert?: boolean }>> = {
   2: [
     { x: 50, y: 24 },
@@ -407,6 +423,10 @@ function App() {
 
   const activeHandPlayerId: PlayerId = isSouthControllingDummy ? 'north' : 'south';
   const activeHandPlayer = players[activeHandPlayerId];
+  const fannedHandCards = useMemo(
+    () => sortFanCards(activeHandPlayer.hand),
+    [activeHandPlayer.hand],
+  );
 
   const exposedDummyPlayer = useMemo(() => {
     if (!dummyPlayerId || phase === 'bidding' || phase === 'trump_selection') {
@@ -1558,12 +1578,12 @@ function App() {
         </div>
 
         <div className={`batak-hand-cards ${isDealing ? 'dealing' : ''}`}>
-          {activeHandPlayer.hand.map((card, idx) => {
+          {fannedHandCards.map((card, idx) => {
             const isPlayable = isSouthTurnToPlay && validCardIds.has(card.id);
             const dimmed = isSouthTurnToPlay && !isPlayable;
             const isSelected = selectedCardId === card.id && isPlayable;
             const isDragging = dragState?.cardId === card.id;
-            const centerIdx = (activeHandPlayer.hand.length - 1) / 2;
+            const centerIdx = (fannedHandCards.length - 1) / 2;
             const offset = idx - centerIdx;
             const fanRotate = offset * 0.9;
             const fanLift = Math.abs(offset) * 0.65;
@@ -1668,6 +1688,8 @@ function DummySeatHand({
   trumpSuit: Suit | null;
   onPlayCard: (cardId: string) => void;
 }) {
+  const sortedDummyCards = useMemo(() => sortFanCards(player.hand), [player.hand]);
+
   return (
     <div
       className={`batak-dummy-seat pos-${position} ${
@@ -1675,9 +1697,9 @@ function DummySeatHand({
       }`}
       aria-label={`${player.name} açık eli`}
     >
-      {player.hand.map((card, idx) => {
+      {sortedDummyCards.map((card, idx) => {
         const isPlayable = canPlay && validCardIds.has(card.id);
-        const center = (player.hand.length - 1) / 2;
+        const center = (sortedDummyCards.length - 1) / 2;
         const offset = idx - center;
         return (
           <button
