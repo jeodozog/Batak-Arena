@@ -1,6 +1,11 @@
 import type { Card, Player, PlayerId, Suit, TrickPlay } from './types';
 
 /**
+ * Eşli ihalede herkes pas geçerse ilk oyuncunun ihaleyi aldığı varsayılan değer.
+ */
+export const PAIRED_NO_BID_FALLBACK = 7;
+
+/**
  * Masadaki mevcut elin (trick) o ana kadarki en güçlü hamlesini döndürür.
  * Koz varsa en yüksek koz kazanır; koz yoksa ilk atılan rengin (leadSuit) en yüksek kartı kazanır.
  */
@@ -125,9 +130,9 @@ export function isValidMove(
 
 /**
  * İhale turunda geçerli minimum teklif değerini döndürür.
- * Standart İhaleli Batak'ta ihale 5'ten başlar (istersen 4 olarak da değiştirebilirsin).
+ * Eşli ihalede ihaleye girmek için en az 8 söylenir; kimse teklif vermezse 7'ye düşer.
  */
-export function getMinValidBid(highestBid: number, baseMinBid = 5): number {
+export function getMinValidBid(highestBid: number, baseMinBid = 8): number {
   return highestBid === 0 ? baseMinBid : highestBid + 1;
 }
 
@@ -137,7 +142,7 @@ export function getMinValidBid(highestBid: number, baseMinBid = 5): number {
 export function isValidBid(
   amount: number,
   highestBid: number,
-  baseMinBid = 5,
+  baseMinBid = 8,
 ): boolean {
   if (amount === 0) return true; // Pas her zaman geçerlidir
   if (amount > 13) return false;
