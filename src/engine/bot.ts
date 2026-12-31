@@ -19,24 +19,32 @@ const PERSONALITY_CONFIG: Record<
   BotPersonality,
   {
     bidOffset: number; // Tahmini ele eklenecek/çıkarılacak pay
+    partnerBaseTricks: number; // Eşli ihalede ortaktan beklenen temel el
     riskFactor: number; // Gerideyken risk alma katsayısı
     randomness: number; // İnsanvari kararsızlık payı
+    pairedAggression: number; // Eşli ihalede 8+ üstüne çıkma iştahı
   }
 > = {
   cautious: {
-    bidOffset: -0.6,
-    riskFactor: 0.35,
-    randomness: 0.2,
+    bidOffset: -0.4,
+    partnerBaseTricks: 3.1,
+    riskFactor: 0.55,
+    randomness: 0.35,
+    pairedAggression: 0.35,
   },
   balanced: {
-    bidOffset: 0,
-    riskFactor: 0.75,
-    randomness: 0.35,
+    bidOffset: 0.2,
+    partnerBaseTricks: 3.9,
+    riskFactor: 0.95,
+    randomness: 0.55,
+    pairedAggression: 0.65,
   },
   aggressive: {
-    bidOffset: 0.85,
-    riskFactor: 1.35,
-    randomness: 0.5,
+    bidOffset: 0.9,
+    partnerBaseTricks: 4.7,
+    riskFactor: 1.5,
+    randomness: 0.75,
+    pairedAggression: 0.9,
   },
 };
 
@@ -54,18 +62,16 @@ export function evaluateHandForSuit(hand: readonly Card[], trumpSuit: Suit): num
     const hasQueen = cards.some((c) => c.rank === 12);
 
     if (suit === trumpSuit) {
-      // Koz uzunluğu ve yüksek kozlar
       score += count * 0.9;
       if (hasAce) score += 1.0;
       if (hasKing) score += 0.7;
       if (hasQueen) score += 0.4;
     } else {
-      // Yan renklerde kesiciler ve boşluk (çakma potansiyeli)
       if (hasAce) score += 0.95;
       if (hasKing && count >= 2) score += 0.55;
       if (hasQueen && count >= 3) score += 0.25;
-      if (count === 0) score += 0.65; // Tam boş renk
-      if (count === 1 && !hasAce) score += 0.35; // Tekli (erken boşaltılabilir)
+      if (count === 0) score += 0.65;
+      if (count === 1 && !hasAce) score += 0.35;
     }
   }
 
@@ -89,7 +95,6 @@ export function evaluateHand(hand: readonly Card[]): HandEvaluation {
     }
   }
 
-  // Skoru yaklaşık 0..13 el aralığına ölçekle
   const estimatedTricks = Math.max(0, Math.min(13, Math.round(bestScore * 0.85)));
 
   return {
@@ -101,13 +106,14 @@ export function evaluateHand(hand: readonly Card[]): HandEvaluation {
 
 /**
  * Botun ihale kararını verir.
- * Dönen değer: 0 = Pas, 8..13 = İhale teklifi.
+ * Dönen değer: 0 = Pas, minBid..13 = İhale teklifi.
  */
 export function chooseBotBid(
   state: GameState,
   player: Player,
   baseMinBid = 8,
   rng: () => number = Math.random,
+  isPairedAuction = false,
 ): number {
   const minBid = getMinValidBid(state.round.highestBid, baseMinBid);
   if (minBid > 13) return 0;
@@ -116,26 +122,65 @@ export function chooseBotBid(
   const cfg = PERSONALITY_CONFIG[personality];
   const evalResult = evaluateHand(player.hand);
 
-  // Masadaki en yüksek skora göre geride/önde olma durumu
   const scores = Object.values(state.players).map((p) => p.score);
   const leaderScore = Math.max(...scores);
-  const deficit = leaderScore - player.score; // > 0 ise geride
+  const deficit = leaderScore - player.score;
 
-  // Pozisyon etkisi: masada sonlara doğru konuşanlar biraz daha esnek olabilir
-  const positionBonus = state.round.bidHistory.length >= 2 ? 0.25 : 0;
+  // Sıra geçtikçe masadaki baskı artar; erken konuşanlar da eşli modda ortak hayaliyle girebilir
+  const positionBonus =
+    state.round.bidHistory.length >= 2
+      ? 0.45
+      : isPairedAuction
+        ? 0.35
+        : 0.1;
 
-  // Gerideyken risk almayı artır (ama çok uçmasın)
-  const riskBonus = deficit > 0 ? Math.min(1.5, (deficit / 25) * cfg.riskFactor) : 0;
+  const riskBonus =
+    deficit > 0 ? Math.min(2.0, (deficit / 20) * cfg.riskFactor) : 0;
 
   const jitter = (rng() - 0.5) * 2 * cfg.randomness;
+
+  if (isPairedAuction) {
+    // Eşli ihalede bot kendi eline ek olarak ortaktan 3-5 el bekler ve risk alır
+    const partnerSwing = (rng() - 0.35) * 1.8; // Hafif iyimser ortak tahmini
+    const partnerEstimate = Math.max(
+      1.5,
+      Math.min(6.2, cfg.partnerBaseTricks + partnerSwing),
+    );
+    const teamEstimate =
+      evalResult.estimatedTricks +
+      partnerEstimate +
+      cfg.bidOffset +
+      positionBonus +
+      riskBonus +
+      jitter;
+
+    // Henüz kimse 8+ açmadıysa, makul bir elle 8/9 açma şansı tanı
+    const openThreshold = Math.max(minBid, 8);
+    if (state.round.highestBid === 0) {
+      const bluffRoll = rng();
+      if (teamEstimate >= openThreshold) {
+        return Math.max(openThreshold, Math.min(13, Math.round(teamEstimate)));
+      }
+      if (bluffRoll < cfg.pairedAggression * 0.45 && evalResult.estimatedTricks >= 2) {
+        return openThreshold;
+      }
+      return 0;
+    }
+
+    // Üstüne çıkma: takım tahmini mevcut ihalenin en azından eşiğindeyse artır
+    if (teamEstimate < minBid - 0.4) {
+      return 0;
+    }
+    if (rng() > cfg.pairedAggression && minBid >= 9) {
+      return 0;
+    }
+    return Math.max(minBid, Math.min(13, Math.round(teamEstimate)));
+  }
+
+  // Tekli ihale (eski davranış)
   const targetBid = Math.round(
     evalResult.estimatedTricks + cfg.bidOffset + positionBonus + riskBonus + jitter,
   );
-
-  // Zaten yüksek bir ihale varsa, el gerçekten çok güçlü değilse pas geç
-  if (state.round.highestBid >= 8 && evalResult.estimatedTricks < state.round.highestBid) {
-    return 0;
-  }
 
   if (targetBid < minBid) {
     return 0;
@@ -144,16 +189,10 @@ export function chooseBotBid(
   return Math.min(13, targetBid);
 }
 
-/**
- * İhaleyi kazanan botun koz rengini seçmesini sağlar.
- */
 export function chooseBotTrump(player: Player): Suit {
   return evaluateHand(player.hand).bestSuit;
 }
 
-/**
- * Masada daha önce oynanmış kartlardan hangi renklerin koz dışında tükendiğini/çıktığını sayar.
- */
 function countPlayedCardsBySuit(
   playedCards: readonly Card[],
   currentTrick: readonly TrickPlay[],
@@ -171,9 +210,6 @@ function countPlayedCardsBySuit(
   return counts;
 }
 
-/**
- * Botun geçerli kartlar arasından oynayacağı kartı seçer.
- */
 export function chooseBotCard(
   state: GameState,
   player: Player,
@@ -193,20 +229,15 @@ export function chooseBotCard(
   const cfg = PERSONALITY_CONFIG[personality];
   const playedCounts = countPlayedCardsBySuit(playedCardsHistory, trick);
 
-  // 1) Eli başlatan oyuncuysa
   if (trick.length === 0) {
     const nonTrumps = validCards.filter((c) => c.suit !== trumpSuit);
     const pool = nonTrumps.length > 0 ? nonTrumps : validCards;
-
-    // En yüksek kartı (As/Papaz) veya orta-yüksek bir kartı seç
     const sorted = pool.slice().sort((a, b) => b.rank - a.rank);
 
-    // Agresif botlar büyük kartla baskı kurar, temkinliler biraz daha tutucu oynar
     if (personality === 'aggressive') {
       return rng() < 0.8 ? sorted[0] : sorted[Math.min(1, sorted.length - 1)];
     }
 
-    // Rakibin henüz çıkmadığı rengi seçmek daha güvenli
     const safest = sorted.slice().sort((a, b) => {
       const aLeft = 13 - playedCounts[a.suit];
       const bLeft = 13 - playedCounts[b.suit];
@@ -217,7 +248,6 @@ export function chooseBotCard(
     return rng() < 0.75 ? safest[0] : sorted[sorted.length - 1];
   }
 
-  // 2) Masada kart varsa: eli alabiliyor muyuz?
   const leadSuit = trick[0].card.suit;
 
   const winningCandidates = validCards.filter((card) => {
@@ -225,7 +255,6 @@ export function chooseBotCard(
     return getWinningPlay(testTrick, trumpSuit)?.playerId === player.id;
   });
 
-  // İhale bizdeyse ve hedefe yakınsak eli almaya daha istekli ol
   const isBidder = state.round.highestBidderId === player.id;
   const needsMoreTricks = isBidder && player.tricksWon < state.round.highestBid;
   const wantToWin =
@@ -235,13 +264,11 @@ export function chooseBotCard(
       rng() < 0.65 + cfg.riskFactor * 0.15);
 
   if (wantToWin) {
-    // Eli almak için en düşük maliyetli (en küçük) kazanan kartı at
     const nonTrumpWinners = winningCandidates.filter((c) => c.suit !== trumpSuit);
     const pool = nonTrumpWinners.length > 0 ? nonTrumpWinners : winningCandidates;
     return pool.slice().sort((a, b) => a.rank - b.rank)[0];
   }
 
-  // 3) Eli alamayacaksak (veya istemiyorsak) en az değerli / fire kartı at
   const nonTrumps = validCards.filter((c) => c.suit !== trumpSuit);
   const discardPool = nonTrumps.length > 0 ? nonTrumps : validCards;
   return discardPool.slice().sort((a, b) => a.rank - b.rank)[0];
