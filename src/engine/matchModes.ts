@@ -34,7 +34,7 @@ export function createMatchForMode(
     return {
       ...base,
       statusMessage:
-        'Eşli İhale: Sen + Kuzey, Batı + Doğu ortak. İhaleyi alanın ortağı elini açar.',
+        'Eşli İhale: Sen + Kuzey, Batı + Doğu ortak. En az ihale 8 (herkes pas geçerse ilk oyuncu 7 ile alır).',
     };
   }
 
