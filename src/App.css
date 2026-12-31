@@ -518,12 +518,16 @@ body,
   margin-top: -2px;
 }
 
+/* Doğu ve Batı: Kuzeydeki gibi tek eksende ama kuzey-güney (dikey) dizilim */
 .batak-dummy-seat.pos-west,
 .batak-dummy-seat.pos-east {
-  width: 92px;
-  flex-wrap: wrap;
-  row-gap: 4px;
-  min-height: 48px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 68px;
+  min-height: 112px;
+  padding: 4px 0;
+  overflow: visible;
 }
 
 .batak-dummy-card-btn {
@@ -543,13 +547,15 @@ body,
 
 .batak-dummy-seat.pos-west .batak-dummy-card-btn,
 .batak-dummy-seat.pos-east .batak-dummy-card-btn {
-  margin-left: -38px;
-  transform: scale(0.46);
+  margin-left: 0;
+  margin-top: -66px;
+  transform: rotate(calc(var(--dummy-rot, 0deg) * 0.35)) scale(0.48);
+  transform-origin: center center;
 }
 
 .batak-dummy-seat.pos-west .batak-dummy-card-btn:first-child,
 .batak-dummy-seat.pos-east .batak-dummy-card-btn:first-child {
-  margin-left: 0;
+  margin-top: 0;
 }
 
 .batak-dummy-card-btn.playable {
@@ -557,7 +563,9 @@ body,
   filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.85));
 }
 
-.batak-dummy-card-btn.playable:hover {
+.batak-dummy-card-btn.playable:hover,
+.batak-dummy-seat.pos-west .batak-dummy-card-btn.playable:hover,
+.batak-dummy-seat.pos-east .batak-dummy-card-btn.playable:hover {
   z-index: 60 !important;
   transform: translateY(-8px) rotate(0deg) scale(0.68);
 }
