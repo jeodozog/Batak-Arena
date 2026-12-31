@@ -24,6 +24,16 @@ export function isValidBid(
   return amount >= minBid && amount <= 13;
 }
 
+/**
+ * Masada şu an kazanan kartı döndürür.
+ */
+export function getCurrentWinningPlay(
+  currentTrick: readonly TrickPlay[],
+  trumpSuit: Suit | null,
+): TrickPlay | null {
+  return getWinningPlay(currentTrick, trumpSuit);
+}
+
 export function getValidCards(
   hand: readonly Card[],
   currentTrick: readonly TrickPlay[],
@@ -43,8 +53,19 @@ export function getValidCards(
   }
 
   const leadSuit = currentTrick[0].card.suit;
+  const currentWinner = getWinningPlay(currentTrick, trumpSuit);
   const sameSuitCards = hand.filter((c) => c.suit === leadSuit);
+
+  // 1) El rengi (leadSuit) varsa: imkân varsa masadaki kazananı geçmek zorunlu
   if (sameSuitCards.length > 0) {
+    if (currentWinner && currentWinner.card.suit === leadSuit) {
+      const higherSameSuit = sameSuitCards.filter(
+        (c) => c.rank > currentWinner.card.rank,
+      );
+      if (higherSameSuit.length > 0) {
+        return higherSameSuit;
+      }
+    }
     return sameSuitCards;
   }
 
@@ -54,6 +75,15 @@ export function getValidCards(
 
   const trumpCards = hand.filter((c) => c.suit === trumpSuit);
   if (trumpCards.length > 0) {
+    // 2) El rengi yok ve koz varsa: masada zaten koz varsa üstüne çıkmak zorunlu
+    if (currentWinner && currentWinner.card.suit === trumpSuit) {
+      const higherTrumps = trumpCards.filter(
+        (c) => c.rank > currentWinner.card.rank,
+      );
+      if (higherTrumps.length > 0) {
+        return higherTrumps;
+      }
+    }
     return trumpCards;
   }
 
@@ -89,8 +119,10 @@ export function getTrickWinner(
 
   for (let i = 1; i < trick.length; i++) {
     const candidate = trick[i];
-    const currentIsTrump = trumpSuit !== null && winningPlay.card.suit === trumpSuit;
-    const candidateIsTrump = trumpSuit !== null && candidate.card.suit === trumpSuit;
+    const currentIsTrump =
+      trumpSuit !== null && winningPlay.card.suit === trumpSuit;
+    const candidateIsTrump =
+      trumpSuit !== null && candidate.card.suit === trumpSuit;
 
     if (candidateIsTrump && !currentIsTrump) {
       winningPlay = candidate;
