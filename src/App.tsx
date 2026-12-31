@@ -705,6 +705,7 @@ function App() {
       round.currentTrick,
       round.trumpSuit,
       trumpBroken,
+      isPairedAuction,
     );
     return new Set(valid.map((c) => c.id));
   }, [
@@ -718,6 +719,7 @@ function App() {
     round.currentTrick,
     activeHandPlayer.hand,
     trumpBroken,
+    isPairedAuction,
   ]);
 
   const baseMinBid = isPairedAuction ? 8 : 5;
