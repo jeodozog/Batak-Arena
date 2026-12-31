@@ -17,6 +17,7 @@ import { createMatchForMode, getTeamScores } from './engine/matchModes';
 import {
   getDummyPlayerId,
   getEffectiveControllerId,
+  PARTNER_OF,
 } from './engine/partnerDummy';
 import { evaluateArcadeMission } from './engine/missions';
 import {
@@ -363,41 +364,52 @@ function App() {
   const themeClass = `theme-${activeSceneKey}`;
   const activeMode =
     session.kind === 'arcade' ? 'single_auction' : session.config.mode;
+  const isPairedAuction = activeMode === 'paired_auction';
 
-  const dummyPlayerId = useMemo(
-    () =>
+  // Koz seçimi bitmeden açık el açılmaz; oynama (ve tur/maç sonu özet) aşamasında açık kalır.
+  const dummyPlayerId = useMemo<PlayerId | null>(() => {
+    if (!isPairedAuction || !round.highestBidderId) return null;
+    if (phase === 'bidding' || phase === 'trump_selection') return null;
+    return (
       getDummyPlayerId({
-        mode: activeMode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+        mode: 'paired_auction',
         highestBidderId: round.highestBidderId,
         turnId: round.turnId,
-        phase,
-      }),
-    [activeMode, round.highestBidderId, round.turnId, phase],
-  );
+        phase: 'playing',
+      }) ?? PARTNER_OF[round.highestBidderId]
+    );
+  }, [isPairedAuction, round.highestBidderId, round.turnId, phase]);
 
   const effectiveControllerId = useMemo(
     () =>
       getEffectiveControllerId({
-        mode: activeMode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+        mode: isPairedAuction ? 'paired_auction' : 'single_auction',
         highestBidderId: round.highestBidderId,
         turnId: round.turnId,
         phase,
       }),
-    [activeMode, round.highestBidderId, round.turnId, phase],
+    [isPairedAuction, round.highestBidderId, round.turnId, phase],
   );
 
   const isSouthControllingDummy =
-    activeMode === 'paired_auction' &&
+    isPairedAuction &&
     phase === 'playing' &&
     round.highestBidderId === 'south' &&
     dummyPlayerId === 'north' &&
     round.turnId === 'north';
 
-  const isSouthDummy =
-    activeMode === 'paired_auction' && dummyPlayerId === 'south';
+  const isSouthDummy = isPairedAuction && dummyPlayerId === 'south';
 
   const activeHandPlayerId: PlayerId = isSouthControllingDummy ? 'north' : 'south';
   const activeHandPlayer = players[activeHandPlayerId];
+
+  // Açık elin kartları, koz seçimi sonrası tüm oyunculara (masa önünde) sürekli görünür.
+  const exposedDummyPlayer = useMemo(() => {
+    if (!dummyPlayerId || phase === 'bidding' || phase === 'trump_selection') {
+      return null;
+    }
+    return players[dummyPlayerId];
+  }, [dummyPlayerId, phase, players]);
 
   const userAvatarUrl = useMemo(() => {
     if (!user) return undefined;
@@ -1136,6 +1148,55 @@ function App() {
             />
           </div>
 
+          {exposedDummyPlayer && (
+            <div className="batak-dummy-tray" aria-label="Açık El">
+              <div className="batak-dummy-tray-head">
+                <span>
+                  Açık El:{' '}
+                  <strong>
+                    {dummyPlayerId === 'south'
+                      ? user.username
+                      : players[dummyPlayerId!].name.split(' ')[0]}
+                  </strong>
+                </span>
+                <span>
+                  {isSouthControllingDummy
+                    ? 'Kontrol sende'
+                    : 'Masada açık'}
+                </span>
+              </div>
+              <div className="batak-dummy-cards">
+                {exposedDummyPlayer.hand.map((card) => {
+                  const canPlayFromDummy =
+                    isSouthControllingDummy &&
+                    validCardIds.has(card.id) &&
+                    !pendingTrick &&
+                    !isCollectingTrick;
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      disabled={!canPlayFromDummy}
+                      onClick={() => {
+                        if (canPlayFromDummy) {
+                          playHumanCard(card.id);
+                        }
+                      }}
+                      className={`batak-dummy-card-btn ${
+                        canPlayFromDummy ? 'playable' : ''
+                      }`}
+                    >
+                      <CardFace
+                        card={card}
+                        isTrump={round.trumpSuit === card.suit}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {!isDealing &&
             !pendingTrick &&
             !isCollectingTrick &&
@@ -1171,7 +1232,7 @@ function App() {
             phase === 'trump_selection' &&
             round.highestBidderId === 'south' && (
               <div className="batak-panel" data-no-collect="true">
-                <span>Koz Seç:</span>
+                <span>Koz Seç (Seçimden sonra ortak elini açar):</span>
                 {(Object.keys(SUIT_META) as Suit[]).map((suit) => (
                   <button
                     key={suit}
