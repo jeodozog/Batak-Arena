@@ -1,4 +1,4 @@
-    import type { Card, Player, PlayerId, Suit, TrickPlay } from './types';
+import type { Card, Player, PlayerId, Suit, TrickPlay } from './types';
 
 /**
  * Masadaki mevcut elin (trick) o ana kadarki en güçlü hamlesini döndürür.
@@ -50,19 +50,7 @@ export function getTrickWinner(
 
 /**
  * İhaleli Batak'ta oyuncunun elinden oynayabileceği GEÇERLİ kartları filtreler.
- *
- * Uygulanan standart kurallar:
- * 1. Masada henüz kart yoksa (ilk oyuncu):
- *    - `trumpBroken` false ise (henüz koz bozulmadıysa) koz dışındaki kartlar oynanır.
- *    - Elde kozdan başka kart yoksa koz oynamaya izin verilir.
- * 2. Masada kart varsa (`leadSuit` belli):
- *    a) Oyuncuda `leadSuit` rengi VARSA o renkten oynamak zorundadır.
- *       - Henüz koz çakılmadıysa ve masadaki en yüksek `leadSuit` kartından daha yükseği varsa YÜKSELTMEK zorundadır.
- *       - Yükseltecek kartı yoksa (veya zaten koz çakıldıysa) herhangi bir `leadSuit` kartı oynanabilir.
- *    b) Oyuncuda `leadSuit` YOKSA ve KOZ varsa koz çakmak zorundadır.
- *       - Masada daha önce koz çakıldıysa ve oyuncuda daha yüksek koz varsa ÜSTÜNE ÇAKMAK zorundadır.
- *       - Daha yüksek kozu yoksa elindeki herhangi bir kozu atabilir.
- *    c) Oyuncuda ne `leadSuit` ne de koz varsa elindeki herhangi bir kartı atabilir.
+ * Açık el (dummy) sırasındayken `hand` parametresine açık elin kartları verilir.
  */
 export function getValidCards(
   hand: readonly Card[],
@@ -158,8 +146,8 @@ export function isValidBid(
 
 /**
  * Tur sonunda oyuncuların puan değişimini hesaplar.
- * - İhaleyi alan oyuncu: aldığı el >= ihale ise +aldığı el (veya bazı kurallarda +ihale), alamazsa -ihale.
- * - Diğer oyuncular: aldıkları el kadar puan alır (0 alırsa -10 ceza eklemek istersen opsiyonel parametre açık).
+ * - İhaleyi alan oyuncu: aldığı el >= ihale ise +aldığı el, alamazsa -ihale.
+ * - Diğer oyuncular: aldıkları el kadar puan alır (0 alırsa -10 ceza opsiyonel).
  */
 export function calculateRoundScoreDelta(
   player: Player,
