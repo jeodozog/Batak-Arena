@@ -13,7 +13,12 @@ import {
   submitBid,
   type EngineState,
 } from './engine/state';
-import { createMatchForMode, getTeamScores } from './engine/matchModes';
+import {
+  createMatchForMode,
+  getBidderTeamSummary,
+  getTeamScores,
+  getTeamTricks,
+} from './engine/matchModes';
 import {
   getDummyPlayerId,
   getEffectiveControllerId,
@@ -969,6 +974,10 @@ function App() {
     west: players.west.score,
     east: players.east.score,
   });
+  const teamTricks = getTeamTricks(players);
+  const bidderTeamSummary = isPairedAuction
+    ? getBidderTeamSummary(players, round.highestBidderId, round.highestBid)
+    : null;
 
   const getBotProfile = (pid: PlayerId): CharacterProfile | undefined => {
     if (pid === 'south') return undefined;
@@ -1263,15 +1272,30 @@ function App() {
                 </strong>
                 {lastRoundDeltas && (
                   <div className="batak-deltas">
-                    {PLAYER_ORDER.map((id) => {
-                      const d = lastRoundDeltas[id];
-                      return (
-                        <span key={id}>
-                          {players[id].name.split(' ')[0]}:{' '}
-                          {d >= 0 ? `+${d}` : d}
+                    {isPairedAuction ? (
+                      <>
+                        <span>
+                          {players.south.name.split(' ')[0]} +{' '}
+                          {players.north.name.split(' ')[0]}: Toplam {teamTricks.ns}{' '}
+                          el ({lastRoundDeltas.south >= 0 ? `+${lastRoundDeltas.south}` : lastRoundDeltas.south})
                         </span>
-                      );
-                    })}
+                        <span>
+                          {players.west.name.split(' ')[0]} +{' '}
+                          {players.east.name.split(' ')[0]}: Toplam {teamTricks.ew}{' '}
+                          el ({lastRoundDeltas.west >= 0 ? `+${lastRoundDeltas.west}` : lastRoundDeltas.west})
+                        </span>
+                      </>
+                    ) : (
+                      PLAYER_ORDER.map((id) => {
+                        const d = lastRoundDeltas[id];
+                        return (
+                          <span key={id}>
+                            {players[id].name.split(' ')[0]}:{' '}
+                            {d >= 0 ? `+${d}` : d}
+                          </span>
+                        );
+                      })
+                    )}
                   </div>
                 )}
               </div>
@@ -1318,19 +1342,28 @@ function App() {
               session.config.mode === 'paired_auction' && (
                 <div className="batak-stats-grid">
                   <div>
-                    <span>Sen + Kuzey</span>
-                    <strong>{teamScores.ns}</strong>
-                  </div>
-                  <div>
-                    <span>Doğu + Batı</span>
-                    <strong>{teamScores.ew}</strong>
-                  </div>
-                  <div>
-                    <span>Hedef</span>
+                    <span>
+                      {user.username} + {players.north.name.split(' ')[0]}
+                    </span>
                     <strong>
-                      {session.config.endType === 'score'
-                        ? game.targetScore
-                        : `${session.config.maxRounds} El`}
+                      {teamScores.ns} ({teamTricks.ns} el)
+                    </strong>
+                  </div>
+                  <div>
+                    <span>
+                      {players.west.name.split(' ')[0]} +{' '}
+                      {players.east.name.split(' ')[0]}
+                    </span>
+                    <strong>
+                      {teamScores.ew} ({teamTricks.ew} el)
+                    </strong>
+                  </div>
+                  <div>
+                    <span>İhale Hedefi</span>
+                    <strong>
+                      {bidderTeamSummary
+                        ? `${bidderTeamSummary.label}: ${bidderTeamSummary.target}`
+                        : '-'}
                     </strong>
                   </div>
                 </div>
@@ -1421,9 +1454,19 @@ function App() {
             )}
             <span>•</span>
             <span>
-              El: <strong>{activeHandPlayer.tricksWon}</strong>
-              {round.highestBidderId === 'south' &&
-                ` / Hedef: ${round.highestBid}`}
+              {isPairedAuction ? (
+                <>
+                  Takım El: <strong>{teamTricks.ns}</strong>
+                  {bidderTeamSummary?.team === 'ns' &&
+                    ` / Hedef: ${bidderTeamSummary.target}`}
+                </>
+              ) : (
+                <>
+                  El: <strong>{activeHandPlayer.tricksWon}</strong>
+                  {round.highestBidderId === 'south' &&
+                    ` / Hedef: ${round.highestBid}`}
+                </>
+              )}
             </span>
           </span>
           {isSouthDummy ? (
