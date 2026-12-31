@@ -114,20 +114,22 @@ export function chooseBotCardForMode(
   const effectiveDummy =
     dummyPlayer ?? (dummyId ? state.players[dummyId] : undefined);
 
-  const candidate = choosePairedBotCard(
+  const candidate = choosePairedBotCard({
     state,
     player,
     playedCardsHistory,
     trumpBroken,
+    fallbackCard: defaultChoice,
     rng,
-    effectiveDummy,
-  );
+    dummyPlayer: effectiveDummy,
+  });
 
   const validCards = getValidCards(
     player.hand,
     state.round.currentTrick,
     state.round.trumpSuit,
     trumpBroken,
+    true,
   );
 
   return validCards.some((c) => c.id === candidate.id)
