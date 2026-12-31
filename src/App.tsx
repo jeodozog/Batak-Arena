@@ -694,7 +694,8 @@ function App() {
     trumpBroken,
   ]);
 
-  const minBid = getMinValidBid(round.highestBid);
+  const baseMinBid = isPairedAuction ? 8 : 5;
+  const minBid = getMinValidBid(round.highestBid, baseMinBid);
   const bidOptions = useMemo(() => {
     const list: number[] = [];
     for (let b = minBid; b <= 13; b++) list.push(b);
@@ -1192,7 +1193,7 @@ function App() {
                 <button
                   type="button"
                   onClick={() =>
-                    setEngine((prev) => submitBid(prev, 'south', 0))
+                    setEngine((prev) => submitBid(prev, 'south', 0, activeMode))
                   }
                 >
                   Pas
@@ -1202,7 +1203,7 @@ function App() {
                     key={bid}
                     type="button"
                     onClick={() =>
-                      setEngine((prev) => submitBid(prev, 'south', bid))
+                      setEngine((prev) => submitBid(prev, 'south', bid, activeMode))
                     }
                   >
                     {bid}
