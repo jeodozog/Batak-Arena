@@ -490,12 +490,14 @@ body,
 .batak-dummy-seat {
   position: relative;
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   max-width: 100%;
   min-height: 54px;
   padding: 2px 4px;
   pointer-events: none;
+  overflow: visible;
 }
 
 .batak-dummy-seat.controllable {
@@ -504,19 +506,15 @@ body,
 
 .batak-dummy-seat.pos-north {
   width: 100%;
-  overflow: visible;
   margin-top: -2px;
 }
 
 .batak-dummy-seat.pos-west,
 .batak-dummy-seat.pos-east {
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  width: 68px;
-  min-height: 112px;
-  padding: 4px 0;
-  overflow: visible;
+  width: auto;
+  max-width: 112px;
+  min-height: 52px;
+  padding: 2px 0;
 }
 
 .batak-dummy-card-btn {
@@ -524,6 +522,7 @@ body,
   border: 0;
   background: transparent;
   padding: 0;
+  flex: 0 0 auto;
   margin-left: -34px;
   transform: rotate(var(--dummy-rot, 0deg)) scale(0.56);
   transform-origin: center center;
@@ -536,15 +535,15 @@ body,
 
 .batak-dummy-seat.pos-west .batak-dummy-card-btn,
 .batak-dummy-seat.pos-east .batak-dummy-card-btn {
-  margin-left: 0;
-  margin-top: -66px;
-  transform: rotate(calc(var(--dummy-rot, 0deg) * 0.35)) scale(0.48);
+  margin-left: -42px;
+  margin-top: 0;
+  transform: rotate(calc(var(--dummy-rot, 0deg) * 0.6)) scale(0.48);
   transform-origin: center center;
 }
 
 .batak-dummy-seat.pos-west .batak-dummy-card-btn:first-child,
 .batak-dummy-seat.pos-east .batak-dummy-card-btn:first-child {
-  margin-top: 0;
+  margin-left: 0;
 }
 
 .batak-dummy-card-btn.playable {
