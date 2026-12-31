@@ -17,7 +17,6 @@ import { createMatchForMode, getTeamScores } from './engine/matchModes';
 import {
   getDummyPlayerId,
   getEffectiveControllerId,
-  PARTNER_OF,
 } from './engine/partnerDummy';
 import { evaluateArcadeMission } from './engine/missions';
 import {
@@ -360,7 +359,6 @@ function App() {
     Record<Exclude<PlayerId, 'south'>, CharacterProfile>
   >(() => pickRoamingBots(activeSceneKey, 1));
 
-  const currentActor = players[round.turnId];
   const humanPlayer = players.south;
   const themeClass = `theme-${activeSceneKey}`;
   const activeMode =
