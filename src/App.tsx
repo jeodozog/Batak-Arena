@@ -902,6 +902,72 @@ function App() {
     setEngine((prev) => playCard(prev, 'south', cardId, false, activeMode));
   };
 
+  const trumpMeta = round.trumpSuit ? SUIT_META[round.trumpSuit] : null;
+  const teamScores = getTeamScores({
+    south: players.south.score,
+    north: players.north.score,
+    west: players.west.score,
+    east: players.east.score,
+  });
+  const teamTricks = getTeamTricks(players);
+  const bidderTeamSummary = isPairedAuction
+    ? getBidderTeamSummary(players, round.highestBidderId, round.highestBid)
+    : null;
+
+  const pairedContractStatus = useMemo(() => {
+    if (!isPairedAuction || !bidderTeamSummary) return null;
+
+    const bidderDelta =
+      lastRoundDeltas?.[round.highestBidderId ?? 'south'] ?? null;
+
+    if (
+      bidderDelta !== null &&
+      (phase === 'round_over' || phase === 'match_over')
+    ) {
+      const succeeded = bidderDelta >= 0;
+      return {
+        team: bidderTeamSummary.team,
+        label: bidderTeamSummary.label,
+        target: bidderTeamSummary.target,
+        tricks: bidderTeamSummary.tricks,
+        succeeded,
+        badgeText: succeeded
+          ? `Tuttu +${bidderTeamSummary.target}`
+          : `Battı -${bidderTeamSummary.target}`,
+        tone: succeeded ? 'success' : 'danger',
+      } as const;
+    }
+
+    return {
+      team: bidderTeamSummary.team,
+      label: bidderTeamSummary.label,
+      target: bidderTeamSummary.target,
+      tricks: bidderTeamSummary.tricks,
+      succeeded: bidderTeamSummary.tricks >= bidderTeamSummary.target,
+      badgeText: `Hedef ${bidderTeamSummary.target}`,
+      tone: 'neutral',
+    } as const;
+  }, [
+    isPairedAuction,
+    bidderTeamSummary,
+    lastRoundDeltas,
+    round.highestBidderId,
+    phase,
+  ]);
+
+  const pairedMatchWinnerLabel = useMemo(() => {
+    if (!isPairedAuction || phase !== 'match_over') return null;
+    const nsName = `${user?.username ?? 'Sen'} + ${players.north.name.split(' ')[0]}`;
+    const ewName = `${players.west.name.split(' ')[0]} + ${players.east.name.split(' ')[0]}`;
+    if (teamScores.ns === teamScores.ew) {
+      return `Berabere (${teamScores.ns} - ${teamScores.ew})`;
+    }
+    if (teamScores.ns > teamScores.ew) {
+      return `Kazanan: ${nsName} (${teamScores.ns} - ${teamScores.ew})`;
+    }
+    return `Kazanan: ${ewName} (${teamScores.ew} - ${teamScores.ns})`;
+  }, [isPairedAuction, phase, user?.username, players, teamScores]);
+
   if (screen === 'auth' || !user) {
     return (
       <div className={`batak-shell lobby-shell ${themeClass}`}>
@@ -966,18 +1032,6 @@ function App() {
       </div>
     );
   }
-
-  const trumpMeta = round.trumpSuit ? SUIT_META[round.trumpSuit] : null;
-  const teamScores = getTeamScores({
-    south: players.south.score,
-    north: players.north.score,
-    west: players.west.score,
-    east: players.east.score,
-  });
-  const teamTricks = getTeamTricks(players);
-  const bidderTeamSummary = isPairedAuction
-    ? getBidderTeamSummary(players, round.highestBidderId, round.highestBid)
-    : null;
 
   const getBotProfile = (pid: PlayerId): CharacterProfile | undefined => {
     if (pid === 'south') return undefined;
@@ -1267,9 +1321,19 @@ function App() {
                   {session.kind === 'arcade'
                     ? `Kazandığın Yıldız: ${'★'.repeat(earnedStageStars ?? 0)}${'☆'.repeat(3 - (earnedStageStars ?? 0))} (${humanPlayer.score} puan)`
                     : phase === 'match_over'
-                      ? 'Maç Tamamlandı'
+                      ? pairedMatchWinnerLabel ?? 'Maç Tamamlandı'
                       : `Tur ${round.roundNumber} Özeti`}
                 </strong>
+
+                {isPairedAuction && pairedContractStatus && (
+                  <div className="batak-deltas">
+                    <span className={`contract-badge is-${pairedContractStatus.tone}`}>
+                      {pairedContractStatus.label}: {pairedContractStatus.badgeText} (
+                      {pairedContractStatus.tricks}/{pairedContractStatus.target} el)
+                    </span>
+                  </div>
+                )}
+
                 {lastRoundDeltas && (
                   <div className="batak-deltas">
                     {isPairedAuction ? (
@@ -1277,12 +1341,20 @@ function App() {
                         <span>
                           {players.south.name.split(' ')[0]} +{' '}
                           {players.north.name.split(' ')[0]}: Toplam {teamTricks.ns}{' '}
-                          el ({lastRoundDeltas.south >= 0 ? `+${lastRoundDeltas.south}` : lastRoundDeltas.south})
+                          el (
+                          {lastRoundDeltas.south >= 0
+                            ? `+${lastRoundDeltas.south}`
+                            : lastRoundDeltas.south}
+                          )
                         </span>
                         <span>
                           {players.west.name.split(' ')[0]} +{' '}
                           {players.east.name.split(' ')[0]}: Toplam {teamTricks.ew}{' '}
-                          el ({lastRoundDeltas.west >= 0 ? `+${lastRoundDeltas.west}` : lastRoundDeltas.west})
+                          el (
+                          {lastRoundDeltas.west >= 0
+                            ? `+${lastRoundDeltas.west}`
+                            : lastRoundDeltas.west}
+                          )
                         </span>
                       </>
                     ) : (
@@ -1338,66 +1410,105 @@ function App() {
               </button>
             </div>
 
-            {session.kind === 'quick' &&
-              session.config.mode === 'paired_auction' && (
-                <div className="batak-stats-grid">
-                  <div>
-                    <span>
-                      {user.username} + {players.north.name.split(' ')[0]}
-                    </span>
-                    <strong>
-                      {teamScores.ns} ({teamTricks.ns} el)
-                    </strong>
-                  </div>
-                  <div>
-                    <span>
-                      {players.west.name.split(' ')[0]} +{' '}
-                      {players.east.name.split(' ')[0]}
-                    </span>
-                    <strong>
-                      {teamScores.ew} ({teamTricks.ew} el)
-                    </strong>
-                  </div>
-                  <div>
-                    <span>İhale Hedefi</span>
-                    <strong>
-                      {bidderTeamSummary
-                        ? `${bidderTeamSummary.label}: ${bidderTeamSummary.target}`
-                        : '-'}
-                    </strong>
-                  </div>
+            {isPairedAuction && (
+              <div className="batak-stats-grid">
+                <div>
+                  <span>
+                    {user.username} + {players.north.name.split(' ')[0]}
+                  </span>
+                  <strong>
+                    {teamScores.ns} ({teamTricks.ns} el)
+                  </strong>
                 </div>
-              )}
+                <div>
+                  <span>
+                    {players.west.name.split(' ')[0]} +{' '}
+                    {players.east.name.split(' ')[0]}
+                  </span>
+                  <strong>
+                    {teamScores.ew} ({teamTricks.ew} el)
+                  </strong>
+                </div>
+                <div>
+                  <span>İhale Hedefi</span>
+                  <strong>
+                    {bidderTeamSummary
+                      ? `${bidderTeamSummary.label}: ${bidderTeamSummary.target}`
+                      : '-'}
+                  </strong>
+                </div>
+              </div>
+            )}
 
             <table>
               <thead>
                 <tr>
-                  <th>Oyuncu</th>
-                  <th>İhale</th>
-                  <th>El</th>
+                  <th>{isPairedAuction ? 'Takım' : 'Oyuncu'}</th>
+                  <th>{isPairedAuction ? 'Hedef' : 'İhale'}</th>
+                  <th>{isPairedAuction ? 'Toplam El' : 'El'}</th>
                   <th>Puan</th>
                 </tr>
               </thead>
               <tbody>
-                {PLAYER_ORDER.map((id) => {
-                  const p = players[id];
-                  const isBidder = round.highestBidderId === id;
-                  const isDummyRow = dummyPlayerId === id;
-                  return (
-                    <tr key={id}>
+                {isPairedAuction ? (
+                  <>
+                    <tr>
                       <td>
-                        {id === 'south' ? user.username : p.name.split(' ')[0]}
-                        {isBidder && ' ★'}
-                        {isDummyRow && ' (Açık)'}
+                        {user.username} + {players.north.name.split(' ')[0]}
+                        {pairedContractStatus?.team === 'ns' && (
+                          <span className={`contract-badge is-${pairedContractStatus.tone}`}>
+                            ★ {pairedContractStatus.badgeText}
+                          </span>
+                        )}
                       </td>
                       <td>
-                        {p.bid === null ? '-' : p.bid === 0 ? 'Pas' : p.bid}
+                        {pairedContractStatus?.team === 'ns'
+                          ? pairedContractStatus.target
+                          : '-'}
                       </td>
-                      <td>{p.tricksWon}</td>
-                      <td>{p.score}</td>
+                      <td>{teamTricks.ns}</td>
+                      <td>{teamScores.ns}</td>
                     </tr>
-                  );
-                })}
+                    <tr>
+                      <td>
+                        {players.west.name.split(' ')[0]} +{' '}
+                        {players.east.name.split(' ')[0]}
+                        {pairedContractStatus?.team === 'ew' && (
+                          <span className={`contract-badge is-${pairedContractStatus.tone}`}>
+                            ★ {pairedContractStatus.badgeText}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {pairedContractStatus?.team === 'ew'
+                          ? pairedContractStatus.target
+                          : '-'}
+                      </td>
+                      <td>{teamTricks.ew}</td>
+                      <td>{teamScores.ew}</td>
+                    </tr>
+                  </>
+                ) : (
+                  PLAYER_ORDER.map((id) => {
+                    const p = players[id];
+                    const isBidder = round.highestBidderId === id;
+                    const isDummyRow = dummyPlayerId === id;
+                    return (
+                      <tr key={id}>
+                        <td>
+                          {id === 'south' ? user.username : p.name.split(' ')[0]}
+                          {isBidder && ' ★'}
+                          {isDummyRow && ' (Açık)'}
+                        </td>
+                        <td>
+                          {p.bid === null ? '-' : p.bid === 0 ? 'Pas' : p.bid}
+                        </td>
+                        <td>{p.tricksWon}</td>
+                        <td>{p.score}</td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
 
