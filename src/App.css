@@ -117,7 +117,6 @@ body,
   }
 }
 
-/* Shell & Temalar */
 .batak-shell {
   position: relative;
   width: 100%;
@@ -181,7 +180,6 @@ body,
   --rail-highlight: #d97706;
 }
 
-/* Header */
 .batak-header {
   position: relative;
   z-index: 2;
@@ -250,7 +248,6 @@ body,
   background: var(--surface-elevated);
 }
 
-/* Masa */
 .batak-main {
   position: relative;
   z-index: 1;
@@ -329,7 +326,6 @@ body,
   z-index: 2;
 }
 
-/* Oyuncu Koltukları */
 .batak-north-seat {
   grid-row: 1;
   justify-self: center;
@@ -554,7 +550,6 @@ body,
   transform: translateY(-6px) scale(1.1);
 }
 
-/* Orta El Bölgesi */
 .batak-trick-zone {
   grid-column: 2;
   place-self: center;
@@ -642,7 +637,6 @@ body,
   --collect-y: 165px;
 }
 
-/* İhale / Koz / Tur Sonu Paneli */
 .batak-panel {
   position: absolute;
   left: 8px;
@@ -698,7 +692,37 @@ body,
   color: #e2e8f0;
 }
 
-/* Skor Çekmecesi */
+.contract-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.contract-badge.is-success {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
+
+.contract-badge.is-danger {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+.contract-badge.is-neutral {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: var(--gold-bright);
+}
+
 .batak-drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -806,7 +830,6 @@ body,
   color: var(--gold-bright);
 }
 
-/* Alt El Alanı */
 .batak-hand-area {
   position: relative;
   z-index: 2;
@@ -987,7 +1010,6 @@ body,
   opacity: 0.52;
 }
 
-/* Kart Yüzü */
 .batak-card {
   position: relative;
   width: clamp(54px, 14.5vw, 68px);
@@ -1078,7 +1100,6 @@ body,
   text-align: center;
 }
 
-/* Lobi, Arcade ve Mağaza */
 .lobby-shell {
   justify-content: center;
 }
