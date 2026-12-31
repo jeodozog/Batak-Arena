@@ -12,6 +12,13 @@ export interface TeamBidSummary {
   target: number;
 }
 
+export interface PairedTeamDeltaSummary {
+  ns: number;
+  ew: number;
+  bidderSucceeded: boolean;
+  bidderTeam: 'ns' | 'ew';
+}
+
 export function createMatchForMode(
   mode: GameModeType,
   targetScore: number,
@@ -41,7 +48,7 @@ export function createMatchForMode(
     return {
       ...base,
       statusMessage:
-        'Eşli İhale: Sen + Kuzey, Batı + Doğu ortak. En az ihale 8 (herkes pas geçerse ilk oyuncu 7 ile alır).',
+        'Eşli İhale: Kuzey + Güney ve Doğu + Batı ortak. En az ihale 8 (herkes pas geçerse ilk oyuncu 7 ile alır).',
     };
   }
 
@@ -78,7 +85,7 @@ export function getBidderTeamSummary(
 
   return {
     team: isNs ? 'ns' : 'ew',
-    label: isNs ? 'Sen + Kuzey' : 'Doğu + Batı',
+    label: isNs ? 'Kuzey + Güney' : 'Doğu + Batı',
     tricks: isNs ? teamTricks.ns : teamTricks.ew,
     target: highestBid,
   };
@@ -129,37 +136,57 @@ export function chooseBotCardForMode(
 }
 
 /**
- * Eşli İhale modunda tur sonu puan farklarını takımın toplam eline göre hesaplar.
- * İhale sahibi takım hedefi tutturursa +bid, batarsa -bid; rakip takım aldığı el kadar puan alır.
+ * Eşli İhale takım puanlaması:
+ * - İhale alan takım: hedef >= ihale ise +ihale, battıysa -ihale.
+ * - Rakip takım: aldığı toplam el kadar puan.
  */
-export function calculatePairedRoundDeltas(
+export function calculatePairedTeamDeltas(
   players: Record<PlayerId, Player>,
   bidderId: PlayerId,
   highestBid: number,
-  zeroTrickPenalty = false,
-): Record<PlayerId, number> {
-  const bidderPartnerId = getPartnerId(bidderId);
-  const bidderTeamTricks =
-    players[bidderId].tricksWon + players[bidderPartnerId].tricksWon;
-  const bidderTeamSucceeded = bidderTeamTricks >= highestBid;
+): PairedTeamDeltaSummary {
+  const bidderTeam: 'ns' | 'ew' =
+    bidderId === 'south' || bidderId === 'north' ? 'ns' : 'ew';
 
-  const deltas: Record<PlayerId, number> = {
-    south: 0,
+  const nsTricks = (players.south?.tricksWon ?? 0) + (players.north?.tricksWon ?? 0);
+  const ewTricks = (players.west?.tricksWon ?? 0) + (players.east?.tricksWon ?? 0);
+
+  const bidderTricks = bidderTeam === 'ns' ? nsTricks : ewTricks;
+  const defenderTricks = bidderTeam === 'ns' ? ewTricks : nsTricks;
+
+  const bidderSucceeded = bidderTricks >= highestBid;
+  const bidderDelta = bidderSucceeded ? highestBid : -highestBid;
+  const defenderDelta = defenderTricks;
+
+  return {
+    ns: bidderTeam === 'ns' ? bidderDelta : defenderDelta,
+    ew: bidderTeam === 'ew' ? bidderDelta : defenderDelta,
+    bidderSucceeded,
+    bidderTeam,
+  };
+}
+
+/**
+ * Takım puanını çift saymamak için takım liderine (NS -> south, EW -> west)
+ * net takım farkını yazar; ortağın hanesini 0 tutar.
+ */
+export function calculatePairedPlayerScoreDeltas(
+  players: Record<PlayerId, Player>,
+  bidderId: PlayerId,
+  highestBid: number,
+): Record<PlayerId, number> {
+  const team = calculatePairedTeamDeltas(players, bidderId, highestBid);
+  return {
+    south: team.ns,
     north: 0,
-    west: 0,
+    west: team.ew,
     east: 0,
   };
+}
 
-  const allIds: PlayerId[] = ['south', 'north', 'west', 'east'];
-  for (const id of allIds) {
-    const isBidderTeam = id === bidderId || id === bidderPartnerId;
-    if (isBidderTeam) {
-      deltas[id] = bidderTeamSucceeded ? highestBid : -highestBid;
-    } else {
-      const tricks = players[id].tricksWon;
-      deltas[id] = tricks === 0 && zeroTrickPenalty ? -5 : tricks;
-    }
-  }
-
-  return deltas;
+/**
+ * Tur özeti uyumluluğu için yardımcı (getPartnerId import'u korundu).
+ */
+export function getPairedBidderPartnerId(bidderId: PlayerId): PlayerId {
+  return getPartnerId(bidderId);
 }
