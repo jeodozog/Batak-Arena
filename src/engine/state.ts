@@ -187,7 +187,6 @@ export function submitBid(
   const bidHistory = [...round.bidHistory, { playerId, amount }];
   const actorName = players[playerId].name;
 
-  // 1) Herkes pas dediyse
   if (nextPasses >= 4 && nextHighestBidderId === null) {
     if (mode === 'paired_auction') {
       const firstBidderId =
@@ -246,7 +245,6 @@ export function submitBid(
     };
   }
 
-  // 2) İhale bitti -> koz seçimi
   const biddingFinished = nextHighestBidderId !== null && nextPasses >= 3;
 
   if (biddingFinished) {
@@ -274,7 +272,6 @@ export function submitBid(
     };
   }
 
-  // 3) İhale devam ediyor
   const nextTurnId = getNextPlayerId(PLAYER_ORDER, playerId, 1);
   return {
     ...engine,
@@ -344,7 +341,7 @@ export function selectTrump(
 
 /**
  * Oyuncunun elinden bir kart oynar. Eşli modda açık el sırasındayken
- * kartı ihaleyi kazanan oyuncu seçer/oynatır.
+ * kartı ihaleyi kazanan oyuncu seçer/oynatır ve koz kırılmadan da kozla açılabilir.
  */
 export function playCard(
   engine: EngineState,
@@ -383,6 +380,8 @@ export function playCard(
   const card = handOwner.hand.find((c) => c.id === cardId);
   if (!card) return engine;
 
+  const allowLeadTrumpWithoutBreak = mode === 'paired_auction';
+
   if (
     !isValidMove(
       card,
@@ -390,6 +389,7 @@ export function playCard(
       round.currentTrick,
       round.trumpSuit,
       engine.trumpBroken,
+      allowLeadTrumpWithoutBreak,
     )
   ) {
     return engine;
@@ -670,12 +670,15 @@ export function stepBotTurn(
     });
     const dummyPlayer = dummyId ? game.players[dummyId] : undefined;
 
+    const allowLeadTrumpWithoutBreak = mode === 'paired_auction';
+
     const baseCard = chooseBotCard(
       game,
       turnPlayer,
       engine.playedCardsHistory,
       engine.trumpBroken,
       rng,
+      allowLeadTrumpWithoutBreak,
     );
     const chosenCard = chooseBotCardForMode(
       mode,
