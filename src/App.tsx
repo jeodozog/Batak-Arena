@@ -366,7 +366,6 @@ function App() {
     session.kind === 'arcade' ? 'single_auction' : session.config.mode;
   const isPairedAuction = activeMode === 'paired_auction';
 
-  // Koz seçimi bitmeden açık el açılmaz; oynama (ve tur/maç sonu özet) aşamasında açık kalır.
   const dummyPlayerId = useMemo<PlayerId | null>(() => {
     if (!isPairedAuction || !round.highestBidderId) return null;
     if (phase === 'bidding' || phase === 'trump_selection') return null;
