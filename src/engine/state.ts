@@ -22,7 +22,7 @@ import {
 } from './rules';
 import { chooseBotBid, chooseBotCard, chooseBotTrump } from './bot';
 import {
-  calculatePairedRoundDeltas,
+  calculatePairedPlayerScoreDeltas,
   chooseBotCardForMode,
   getTeamScores,
 } from './matchModes';
@@ -465,7 +465,7 @@ export function playCard(
  */
 export function collectPendingTrick(
   engine: EngineState,
-  zeroTrickPenalty = false,
+  _zeroTrickPenalty = false,
   mode: GameModeType = 'single_auction',
 ): EngineState {
   const { pendingTrick, game } = engine;
@@ -492,11 +492,10 @@ export function collectPendingTrick(
     const bidderId = round.highestBidderId!;
     const deltas =
       mode === 'paired_auction'
-        ? calculatePairedRoundDeltas(
+        ? calculatePairedPlayerScoreDeltas(
             updatedPlayers,
             bidderId,
             round.highestBid,
-            zeroTrickPenalty,
           )
         : (Object.fromEntries(
             PLAYER_ORDER.map((id) => [
@@ -505,7 +504,6 @@ export function collectPendingTrick(
                 updatedPlayers[id],
                 bidderId,
                 round.highestBid,
-                zeroTrickPenalty,
               ),
             ]),
           ) as Record<PlayerId, number>);
