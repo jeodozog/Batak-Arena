@@ -3,6 +3,7 @@ import type { Card, GameState, Player, PlayerId } from './types';
 import { getValidCards } from './rules';
 import { createMatch, type EngineState } from './state';
 import { choosePairedBotCard, getPartnerId } from './partnerBot';
+import { getDummyPlayerId } from './partnerDummy';
 
 export function createMatchForMode(
   mode: GameModeType,
@@ -32,7 +33,8 @@ export function createMatchForMode(
   if (mode === 'paired_auction') {
     return {
       ...base,
-      statusMessage: 'Eşli İhale: Sen + Kuzey, Batı + Doğu ortak. İhale başlıyor.',
+      statusMessage:
+        'Eşli İhale: Sen + Kuzey, Batı + Doğu ortak. İhaleyi alanın ortağı elini açar.',
     };
   }
 
@@ -56,10 +58,20 @@ export function chooseBotCardForMode(
   trumpBroken: boolean,
   defaultChoice: Card,
   rng: () => number = Math.random,
+  dummyPlayer?: Player | null,
 ): Card {
   if (mode !== 'paired_auction' || !state.round.trumpSuit) {
     return defaultChoice;
   }
+
+  const dummyId = getDummyPlayerId({
+    mode: 'paired_auction',
+    highestBidderId: state.round.highestBidderId,
+    turnId: state.round.turnId,
+    phase: state.phase,
+  });
+  const effectiveDummy =
+    dummyPlayer ?? (dummyId ? state.players[dummyId] : undefined);
 
   const candidate = choosePairedBotCard(
     state,
@@ -67,6 +79,7 @@ export function chooseBotCardForMode(
     playedCardsHistory,
     trumpBroken,
     rng,
+    effectiveDummy,
   );
 
   const validCards = getValidCards(
