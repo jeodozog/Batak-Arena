@@ -18,6 +18,7 @@ import {
   getTrickWinner,
   isValidBid,
   isValidMove,
+  PAIRED_NO_BID_FALLBACK,
 } from './rules';
 import { chooseBotBid, chooseBotCard, chooseBotTrump } from './bot';
 import {
@@ -146,14 +147,15 @@ export function createMatch(
 }
 
 /**
- * İhale teklifi (0 = pas, 5..13 = ihale) işler.
+ * İhale teklifi (0 = pas, 8..13 = ihale) işler.
+ * Herkes pas geçerse ilk oyuncu 7 ile ihaleyi almış sayılır.
  */
 export function submitBid(
   engine: EngineState,
   playerId: PlayerId,
   amount: number,
-  baseMinBid = 5,
-  rng: () => number = Math.random,
+  baseMinBid = 8,
+  _rng: () => number = Math.random,
 ): EngineState {
   const { game } = engine;
   const { round, players } = game;
@@ -178,17 +180,33 @@ export function submitBid(
   const bidHistory = [...round.bidHistory, { playerId, amount }];
   const actorName = players[playerId].name;
 
-  // 1) Herkes pas dediyse -> yeniden dağıt
+  // 1) Herkes pas dediyse -> ilk oyuncu 7 ile ihaleyi alır ve koz seçimine geçer
   if (nextPasses >= 4 && nextHighestBidderId === null) {
-    const nextDealer = getNextPlayerId(PLAYER_ORDER, round.dealerId, 1);
-    const redealt = dealCards(players, PLAYER_ORDER, nextDealer, rng);
-    const nextRound = createRoundState(round.roundNumber, nextDealer);
+    const firstBidderId =
+      bidHistory[0]?.playerId ?? getNextPlayerId(PLAYER_ORDER, round.dealerId, 1);
+    const fallbackBid = PAIRED_NO_BID_FALLBACK;
+    const winner = updatedPlayers[firstBidderId];
+
+    const fallbackPlayers: Record<PlayerId, Player> = {
+      ...updatedPlayers,
+      [firstBidderId]: {
+        ...updatedPlayers[firstBidderId],
+        bid: fallbackBid,
+      },
+    };
 
     return {
       game: {
         ...game,
-        players: redealt,
-        round: nextRound,
+        players: fallbackPlayers,
+        phase: 'trump_selection',
+        round: {
+          ...round,
+          turnId: firstBidderId,
+          highestBidderId: firstBidderId,
+          highestBid: fallbackBid,
+          bidHistory,
+        },
       },
       trumpBroken: false,
       playedCardsHistory: [],
@@ -196,7 +214,7 @@ export function submitBid(
       lastTrickWinnerId: null,
       lastRoundDeltas: null,
       pendingTrick: null,
-      statusMessage: 'Herkes pas dedi. Dağıtıcı değişti ve kartlar yeniden dağıtıldı.',
+      statusMessage: `Herkes pas dedi. İlk oyuncu ${winner.name} ihaleyi ${fallbackBid} ile aldı. Koz seçimi bekleniyor.`,
     };
   }
 
@@ -580,7 +598,7 @@ export function startNextRound(
 export function stepBotTurn(
   engine: EngineState,
   mode: GameModeType = 'single_auction',
-  baseMinBid = 5,
+  baseMinBid = 8,
   zeroTrickPenalty = false,
   rng: () => number = Math.random,
 ): EngineState {
