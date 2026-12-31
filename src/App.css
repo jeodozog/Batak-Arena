@@ -464,7 +464,6 @@ body,
   display: none;
 }
 
-/* Açık El (Dummy) — Tek ve Temiz Kural Seti */
 .batak-dummy-seat {
   position: relative;
   display: flex;
