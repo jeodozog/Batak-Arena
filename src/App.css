@@ -337,10 +337,38 @@ body,
   z-index: 2;
 }
 
-.batak-table > .batak-player {
+.batak-table > .batak-player,
+.batak-table > .batak-north-seat {
   grid-row: 1;
   justify-self: center;
   z-index: 3;
+}
+
+/* Kuzey ve Yan Koltuk Sarmalayıcıları (Açık El Desteği) */
+.batak-north-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.batak-side-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  z-index: 3;
+}
+
+.batak-side-seat.pos-west {
+  justify-self: start;
+}
+
+.batak-side-seat.pos-east {
+  justify-self: end;
 }
 
 /* Orta Satır: Sol Kenar | Merkez Oyun Alanı | Sağ Kenar */
@@ -379,6 +407,16 @@ body,
   border: 1px solid var(--felt-line);
   text-align: center;
   backdrop-filter: blur(4px);
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+/* Açık El Olan Oyuncunun Rozeti Küçülür */
+.batak-table .batak-player.compact-dummy,
+.batak-middle-row .batak-player.compact-dummy {
+  transform: scale(0.82);
+  transform-origin: center;
+  padding: 3px;
+  opacity: 0.94;
 }
 
 .batak-player.active-turn {
@@ -425,6 +463,10 @@ body,
   border: 1px solid rgba(251, 191, 36, 0.48);
 }
 
+.batak-player.compact-dummy .player-badge-avatar {
+  height: 34px;
+}
+
 .batak-player .player-badge-monogram {
   width: 42px;
   height: 42px;
@@ -437,6 +479,12 @@ body,
   background: var(--gold-bright);
 }
 
+.batak-player.compact-dummy .player-badge-monogram {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+
 .batak-player-sub {
   margin-top: 2px;
   font-size: 8.5px;
@@ -446,6 +494,76 @@ body,
 
 .batak-player-role {
   display: none;
+}
+
+/* Açık El (Dummy) — Kendi Yönünde, Profil Rozetinin Önünde */
+.batak-dummy-seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 54px;
+  padding: 2px 4px;
+  pointer-events: none;
+}
+
+.batak-dummy-seat.controllable {
+  pointer-events: auto;
+}
+
+.batak-dummy-seat.pos-north {
+  width: 100%;
+  overflow: visible;
+  margin-top: -2px;
+}
+
+.batak-dummy-seat.pos-west,
+.batak-dummy-seat.pos-east {
+  width: 92px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-height: 48px;
+}
+
+.batak-dummy-card-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin-left: -34px;
+  transform: rotate(var(--dummy-rot, 0deg)) scale(0.56);
+  transform-origin: center center;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+}
+
+.batak-dummy-card-btn:first-child {
+  margin-left: 0;
+}
+
+.batak-dummy-seat.pos-west .batak-dummy-card-btn,
+.batak-dummy-seat.pos-east .batak-dummy-card-btn {
+  margin-left: -38px;
+  transform: scale(0.46);
+}
+
+.batak-dummy-seat.pos-west .batak-dummy-card-btn:first-child,
+.batak-dummy-seat.pos-east .batak-dummy-card-btn:first-child {
+  margin-left: 0;
+}
+
+.batak-dummy-card-btn.playable {
+  cursor: pointer;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.85));
+}
+
+.batak-dummy-card-btn.playable:hover {
+  z-index: 60 !important;
+  transform: translateY(-8px) rotate(0deg) scale(0.68);
+}
+
+.batak-dummy-card-btn:disabled {
+  opacity: 0.94;
 }
 
 /* Orta El (Trick) Alanı */
