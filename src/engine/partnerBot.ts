@@ -1,158 +1,201 @@
-import type { Card, GameState, Player, PlayerId } from './types';
+import type { Card, GameState, Player, PlayerId, Suit } from './types';
 import { getValidCards, getWinningPlay } from './rules';
-import { chooseBotCard } from './bot';
+import { PARTNER_OF } from './partnerDummy';
 
-export function getPartnerId(playerId: PlayerId): PlayerId {
-  switch (playerId) {
-    case 'south':
-      return 'north';
-    case 'north':
-      return 'south';
-    case 'west':
-      return 'east';
-    case 'east':
-      return 'west';
-  }
+export interface PairedBotContext {
+  state: GameState;
+  player: Player;
+  playedCardsHistory: readonly Card[];
+  trumpBroken: boolean;
+  fallbackCard: Card;
+  rng?: () => number;
+  dummyPlayer?: Player;
 }
 
-export function isSameTeam(a: PlayerId, b: PlayerId): boolean {
-  return a === b || getPartnerId(a) === b;
+function getPartnerId(playerId: PlayerId): PlayerId {
+  return PARTNER_OF[playerId];
+}
+
+function isSameTeam(a: PlayerId, b: PlayerId): boolean {
+  return a === b || PARTNER_OF[a] === b;
+}
+
+function countSuitCards(cards: readonly Card[], suit: Suit): number {
+  let count = 0;
+  for (const card of cards) {
+    if (card.suit === suit) count += 1;
+  }
+  return count;
+}
+
+function countHighCardsOutsideTrump(
+  cards: readonly Card[],
+  trumpSuit: Suit,
+): number {
+  let count = 0;
+  for (const card of cards) {
+    if (card.suit !== trumpSuit && card.rank >= 13) count += 1;
+  }
+  return count;
+}
+
+function shouldLeadTrumpWithoutBreakInPaired(
+  state: GameState,
+  player: Player,
+  trumpCards: readonly Card[],
+  trumpSuit: Suit,
+  trumpBroken: boolean,
+  rng: () => number,
+  dummyPlayer?: Player,
+): boolean {
+  if (trumpBroken || trumpCards.length === 0) return false;
+
+  const bidderId = state.round.highestBidderId;
+  if (!bidderId) return false;
+
+  const playerIsBidderTeam = isSameTeam(player.id, bidderId);
+  const partner = state.players[getPartnerId(player.id)];
+  const ownTrumpCount = trumpCards.length;
+  const partnerTrumpCount = partner ? countSuitCards(partner.hand, trumpSuit) : 0;
+  const dummyTrumpCount = dummyPlayer ? countSuitCards(dummyPlayer.hand, trumpSuit) : 0;
+  const combinedTrumpEstimate = ownTrumpCount + Math.max(partnerTrumpCount, dummyTrumpCount);
+
+  const ownSideHonors = countHighCardsOutsideTrump(player.hand, trumpSuit);
+  const hasStrongTrumpLead = trumpCards.some((c) => c.rank >= 13);
+
+  // 1) İhale takımı: koz çekerek rakipleri savunmasız bırakmak
+  if (playerIsBidderTeam) {
+    const bidder = state.players[bidderId];
+    const teamTricks =
+      bidder.tricksWon + state.players[getPartnerId(bidderId)].tricksWon;
+    const remainingTricks = Math.max(1, 14 - state.round.trickNumber);
+    const neededTricks = Math.max(0, state.round.highestBid - teamTricks);
+    const behindPace = neededTricks >= remainingTricks - 1;
+
+    if (combinedTrumpEstimate >= 5 && (hasStrongTrumpLead || ownTrumpCount >= 3)) {
+      return rng() < 0.72;
+    }
+
+    if (behindPace && ownTrumpCount >= 2 && ownSideHonors <= 1) {
+      return rng() < 0.58;
+    }
+
+    // Açık el kontrolünde çift taraflı koz baskısı varsa
+    if (dummyPlayer && dummyTrumpCount >= 2 && ownTrumpCount >= 2) {
+      return rng() < 0.65;
+    }
+
+    return false;
+  }
+
+  // 2) Savunma takımı: yan renklerde tutacak kart yoksa kozla tempoyu kesmek
+  const hasNoSideStoppers = ownSideHonors === 0;
+  if (ownTrumpCount >= 3 && hasNoSideStoppers) {
+    return rng() < 0.52;
+  }
+
+  if (ownTrumpCount >= 4 && hasStrongTrumpLead) {
+    return rng() < 0.4;
+  }
+
+  return false;
 }
 
 /**
- * Eşli ihale modunda ortak elini ve (varsa) masadaki açık eli (dummy)
- * dikkate alarak botun oynayacağı kartı seçer.
+ * Eşli ihale modunda ortaklık, açık el (dummy) ve koz kırılmadan koz açma
+ * mantığını dikkate alarak kart seçer.
  */
-export function choosePairedBotCard(
-  state: GameState,
-  player: Player,
-  playedCardsHistory: readonly Card[],
-  trumpBroken: boolean,
-  rng: () => number = Math.random,
-  dummyPlayer?: Player | null,
-): Card {
-  const trumpSuit = state.round.trumpSuit ?? 'spades';
-  const trick = state.round.currentTrick;
-  const leadSuit = trick[0]?.card.suit;
-
-  const validCards = getValidCards(player.hand, trick, trumpSuit, trumpBroken);
-  const defaultCard = chooseBotCard(
+export function choosePairedBotCard(ctx: PairedBotContext): Card {
+  const {
     state,
     player,
     playedCardsHistory,
     trumpBroken,
-    rng,
+    fallbackCard,
+    rng = Math.random,
+    dummyPlayer,
+  } = ctx;
+
+  const trumpSuit = state.round.trumpSuit;
+  if (!trumpSuit) return fallbackCard;
+
+  const trick = state.round.currentTrick;
+  const allowLeadTrumpWithoutBreak = true;
+  const validCards = getValidCards(
+    player.hand,
+    trick,
+    trumpSuit,
+    trumpBroken,
+    allowLeadTrumpWithoutBreak,
   );
 
-  if (validCards.length <= 1) {
-    return validCards[0] ?? defaultCard;
-  }
+  if (validCards.length === 0) return fallbackCard;
+  if (validCards.length === 1) return validCards[0];
 
-  const pickFromValid = (candidates: readonly Card[]): Card => {
-    const filtered = candidates.filter((c) =>
-      validCards.some((v) => v.id === c.id),
-    );
-    return filtered.length > 0 ? filtered[0] : defaultCard;
-  };
-
-  const bidderId = state.round.highestBidderId;
-  const bidderPartnerId = bidderId ? getPartnerId(bidderId) : null;
-  const bidderTeamTricks =
-    bidderId && bidderPartnerId
-      ? state.players[bidderId].tricksWon + state.players[bidderPartnerId].tricksWon
-      : 0;
-  const remainingTricks = Math.max(1, 14 - state.round.trickNumber);
-  const bidderTeamUnderPressure =
-    bidderId != null &&
-    isSameTeam(player.id, bidderId) &&
-    bidderTeamTricks < state.round.highestBid &&
-    bidderTeamTricks + remainingTricks <= state.round.highestBid + 2;
-
-  const dummySameTeam =
-    dummyPlayer != null && isSameTeam(dummyPlayer.id, player.id);
-  const dummyOpponent =
-    dummyPlayer != null && !isSameTeam(dummyPlayer.id, player.id);
-
-  // 1) Rakip takımdaki botlar açık eli (dummy) görerek oyunlarını şekillendirir
-  if (dummyOpponent && dummyPlayer) {
-    if (trick.length === 0) {
-      const dummyHasTrump = dummyPlayer.hand.some((c) => c.suit === trumpSuit);
-      if (dummyHasTrump && defaultCard.suit === trumpSuit) {
-        const nonTrumpLowest = validCards
-          .filter((c) => c.suit !== trumpSuit)
-          .slice()
-          .sort((a, b) => a.rank - b.rank);
-        if (nonTrumpLowest.length > 0) {
-          return pickFromValid(nonTrumpLowest);
-        }
-      }
-      return defaultCard;
-    }
-
-    const winningPlay = getWinningPlay(trick, trumpSuit);
-    const currentWinnerIsOpponent =
-      winningPlay != null && !isSameTeam(winningPlay.playerId, player.id);
-
-    if (leadSuit) {
-      const dummyHasLead = dummyPlayer.hand.some((c) => c.suit === leadSuit);
-      const dummyHasTrump = dummyPlayer.hand.some((c) => c.suit === trumpSuit);
-      const sameSuitCards = validCards.filter((c) => c.suit === leadSuit);
-
-      // Açık el bu renkte boşsa ve kozla kesme ihtimali varsa pahalı kartları koru
-      if (!dummyHasLead && dummyHasTrump && currentWinnerIsOpponent) {
-        const pool =
-          sameSuitCards.length > 0
-            ? sameSuitCards.slice().sort((a, b) => a.rank - b.rank)
-            : validCards
-                .filter((c) => c.suit !== trumpSuit)
-                .slice()
-                .sort((a, b) => a.rank - b.rank);
-        if (pool.length > 0) {
-          return pickFromValid(pool);
-        }
-      }
-    }
-  }
-
-  // 2) Ortak elini ve ihale hedef baskısını dikkate alma
+  // El açılışı: koz kırılmamışsa hangi durumlarda kozla açmak mantıklı?
   if (trick.length === 0) {
-    if (dummySameTeam && dummyPlayer) {
-      const dummyHasHighTrump = dummyPlayer.hand.some(
-        (c) => c.suit === trumpSuit && c.rank >= 12,
-      );
-      if (!dummyHasHighTrump && defaultCard.suit === trumpSuit && !bidderTeamUnderPressure) {
-        const nonTrumpLowest = validCards
-          .filter((c) => c.suit !== trumpSuit)
-          .slice()
-          .sort((a, b) => a.rank - b.rank);
-        if (nonTrumpLowest.length > 0) {
-          return pickFromValid(nonTrumpLowest);
-        }
+    const trumpCards = validCards.filter((c) => c.suit === trumpSuit);
+    if (
+      trumpCards.length > 0 &&
+      shouldLeadTrumpWithoutBreakInPaired(
+        state,
+        player,
+        trumpCards,
+        trumpSuit,
+        trumpBroken,
+        rng,
+        dummyPlayer,
+      )
+    ) {
+      // Güçlü koz varsa en yükseğiyle çek, yoksa en küçüğüyle yokla
+      const sortedTrumps = trumpCards.slice().sort((a, b) => b.rank - a.rank);
+      if (sortedTrumps[0].rank >= 13) {
+        return sortedTrumps[0];
       }
+      return sortedTrumps[sortedTrumps.length - 1];
     }
-    return defaultCard;
+
+    return fallbackCard;
   }
 
-  const winningPlay = getWinningPlay(trick, trumpSuit);
-  if (!winningPlay || !isSameTeam(winningPlay.playerId, player.id)) {
-    return defaultCard;
+  const partnerId = getPartnerId(player.id);
+  const currentWinner = getWinningPlay(trick, trumpSuit);
+
+  // Ortağın eli zaten öndeyse puanlı kartı (özellikle kozu) boşa harcama
+  if (currentWinner && isSameTeam(currentWinner.playerId, partnerId)) {
+    const nonTrumpValid = validCards.filter((c) => c.suit !== trumpSuit);
+    const pool = nonTrumpValid.length > 0 ? nonTrumpValid : validCards;
+    const sortedAsc = pool.slice().sort((a, b) => a.rank - b.rank);
+
+    // Ortak kozla öndeyse en küçük kartı ver
+    if (currentWinner.card.suit === trumpSuit) {
+      return sortedAsc[0];
+    }
+
+    // Ortak yan renkte öndeyse ve elimizde aynı renkten yüksek kart varsa
+    // gereksiz çakmadan kaçın
+    const leadSuit = trick[0].card.suit;
+    const sameLead = validCards.filter((c) => c.suit === leadSuit);
+    if (sameLead.length > 0) {
+      return sameLead.slice().sort((a, b) => a.rank - b.rank)[0];
+    }
+
+    return sortedAsc[0];
   }
 
-  // Ortak eli önde götürüyor: baskı altındaysa en düşük kozsuz kartla koru,
-  // değilse en düşük uyumlu/kozsuz kartla destekle.
-  const sameSuitCards =
-    leadSuit != null ? validCards.filter((c) => c.suit === leadSuit) : [];
-  const candidatePool =
-    sameSuitCards.length > 0
-      ? sameSuitCards.slice().sort((a, b) => a.rank - b.rank)
-      : validCards
-          .filter((c) => c.suit !== trumpSuit)
-          .slice()
-          .sort((a, b) => a.rank - b.rank);
-
-  if (candidatePool.length === 0) {
-    return defaultCard;
+  // Rakip öndeyse ve fallbackCard koz kırılmadan açılmış bir kartsa
+  // oynanmış kart geçmişine göre en düşük geçerli kartı tercih et
+  const playedTrumpCount = playedCardsHistory.filter((c) => c.suit === trumpSuit).length;
+  if (playedTrumpCount >= 10 && fallbackCard.suit === trumpSuit) {
+    const winningTrumps = validCards.filter((c) => {
+      if (c.suit !== trumpSuit) return false;
+      const testTrick = [...trick, { playerId: player.id, card: c }];
+      return getWinningPlay(testTrick, trumpSuit)?.playerId === player.id;
+    });
+    if (winningTrumps.length > 0) {
+      return winningTrumps.slice().sort((a, b) => a.rank - b.rank)[0];
+    }
   }
 
-  return pickFromValid(candidatePool);
+  return fallbackCard;
 }
