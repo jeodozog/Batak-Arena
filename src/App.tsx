@@ -14,6 +14,11 @@ import {
   type EngineState,
 } from './engine/state';
 import { createMatchForMode, getTeamScores } from './engine/matchModes';
+import {
+  getDummyPlayerId,
+  getEffectiveControllerId,
+  PARTNER_OF,
+} from './engine/partnerDummy';
 import { evaluateArcadeMission } from './engine/missions';
 import {
   buildDynamicStarTargets,
@@ -361,6 +366,41 @@ function App() {
   const activeMode =
     session.kind === 'arcade' ? 'single_auction' : session.config.mode;
 
+  const dummyPlayerId = useMemo(
+    () =>
+      getDummyPlayerId({
+        mode: activeMode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+        highestBidderId: round.highestBidderId,
+        turnId: round.turnId,
+        phase,
+      }),
+    [activeMode, round.highestBidderId, round.turnId, phase],
+  );
+
+  const effectiveControllerId = useMemo(
+    () =>
+      getEffectiveControllerId({
+        mode: activeMode === 'paired_auction' ? 'paired_auction' : 'single_auction',
+        highestBidderId: round.highestBidderId,
+        turnId: round.turnId,
+        phase,
+      }),
+    [activeMode, round.highestBidderId, round.turnId, phase],
+  );
+
+  const isSouthControllingDummy =
+    activeMode === 'paired_auction' &&
+    phase === 'playing' &&
+    round.highestBidderId === 'south' &&
+    dummyPlayerId === 'north' &&
+    round.turnId === 'north';
+
+  const isSouthDummy =
+    activeMode === 'paired_auction' && dummyPlayerId === 'south';
+
+  const activeHandPlayerId: PlayerId = isSouthControllingDummy ? 'north' : 'south';
+  const activeHandPlayer = players[activeHandPlayerId];
+
   const userAvatarUrl = useMemo(() => {
     if (!user) return undefined;
     const raw =
@@ -448,12 +488,18 @@ function App() {
       pendingTrick ||
       isCollectingTrick ||
       phase !== 'playing' ||
-      round.turnId !== 'south'
+      effectiveControllerId !== 'south'
     ) {
       setSelectedCardId(null);
       setDragState(null);
     }
-  }, [isDealing, pendingTrick, isCollectingTrick, phase, round.turnId]);
+  }, [
+    isDealing,
+    pendingTrick,
+    isCollectingTrick,
+    phase,
+    effectiveControllerId,
+  ]);
 
   useEffect(() => {
     if (!initialUser || initialUser.isGuest) return;
@@ -584,7 +630,9 @@ function App() {
     if (screen !== 'game') return;
     if (isDealing || pendingTrick || isCollectingTrick) return;
     if (phase === 'round_over' || phase === 'match_over') return;
-    if (currentActor.isHuman) return;
+
+    const controller = players[effectiveControllerId];
+    if (!controller || controller.isHuman) return;
 
     const timer = window.setTimeout(() => {
       setEngine((prev) => stepBotTurn(prev, activeMode));
@@ -597,7 +645,8 @@ function App() {
     pendingTrick,
     isCollectingTrick,
     phase,
-    currentActor.isHuman,
+    effectiveControllerId,
+    players,
     round.turnId,
     round.trickNumber,
     round.currentTrick.length,
@@ -611,13 +660,14 @@ function App() {
       pendingTrick ||
       isCollectingTrick ||
       phase !== 'playing' ||
-      round.turnId !== 'south' ||
+      effectiveControllerId !== 'south' ||
+      isSouthDummy ||
       !round.trumpSuit
     ) {
       return new Set<string>();
     }
     const valid = getValidCards(
-      humanPlayer.hand,
+      activeHandPlayer.hand,
       round.currentTrick,
       round.trumpSuit,
       trumpBroken,
@@ -628,10 +678,11 @@ function App() {
     pendingTrick,
     isCollectingTrick,
     phase,
-    round.turnId,
+    effectiveControllerId,
+    isSouthDummy,
     round.trumpSuit,
     round.currentTrick,
-    humanPlayer.hand,
+    activeHandPlayer.hand,
     trumpBroken,
   ]);
 
@@ -924,7 +975,8 @@ function App() {
     !pendingTrick &&
     !isCollectingTrick &&
     phase === 'playing' &&
-    round.turnId === 'south';
+    effectiveControllerId === 'south' &&
+    !isSouthDummy;
 
   const orderedTrick = round.currentTrick;
 
@@ -1014,6 +1066,7 @@ function App() {
               round.turnId === 'north'
             }
             isBidder={round.highestBidderId === 'north'}
+            isDummy={dummyPlayerId === 'north'}
             highestBid={round.highestBid}
           />
 
@@ -1030,6 +1083,7 @@ function App() {
                 round.turnId === 'west'
               }
               isBidder={round.highestBidderId === 'west'}
+              isDummy={dummyPlayerId === 'west'}
               highestBid={round.highestBid}
             />
 
@@ -1079,6 +1133,7 @@ function App() {
                 round.turnId === 'east'
               }
               isBidder={round.highestBidderId === 'east'}
+              isDummy={dummyPlayerId === 'east'}
               highestBid={round.highestBid}
             />
           </div>
@@ -1249,11 +1304,13 @@ function App() {
                 {PLAYER_ORDER.map((id) => {
                   const p = players[id];
                   const isBidder = round.highestBidderId === id;
+                  const isDummyRow = dummyPlayerId === id;
                   return (
                     <tr key={id}>
                       <td>
                         {id === 'south' ? user.username : p.name.split(' ')[0]}
                         {isBidder && ' ★'}
+                        {isDummyRow && ' (Açık)'}
                       </td>
                       <td>
                         {p.bid === null ? '-' : p.bid === 0 ? 'Pas' : p.bid}
@@ -1309,33 +1366,43 @@ function App() {
                 {user.username.charAt(0).toUpperCase()}
               </span>
             )}
-            <span>{user.username}</span>
+            <span>
+              {isSouthControllingDummy
+                ? `${user.username} → Kuzey (Açık El)`
+                : user.username}
+            </span>
             {equippedBadgeIcon && (
               <span aria-label="Profil rozeti">{equippedBadgeIcon}</span>
             )}
             <span>•</span>
             <span>
-              El: <strong>{humanPlayer.tricksWon}</strong>
+              El: <strong>{activeHandPlayer.tricksWon}</strong>
               {round.highestBidderId === 'south' &&
                 ` / Hedef: ${round.highestBid}`}
             </span>
           </span>
-          {isSouthTurnToPlay && (
+          {isSouthDummy ? (
             <span className="batak-hand-hint">
-              {selectedCardId
-                ? 'Atmak için tekrar dokun veya yukarı çek'
-                : 'Yukarı çek veya 2x dokun'}
+              Ortağın ihaleyi aldı; elin açık
             </span>
+          ) : (
+            isSouthTurnToPlay && (
+              <span className="batak-hand-hint">
+                {selectedCardId
+                  ? 'Atmak için tekrar dokun veya yukarı çek'
+                  : 'Yukarı çek veya 2x dokun'}
+              </span>
+            )
           )}
         </div>
 
         <div className={`batak-hand-cards ${isDealing ? 'dealing' : ''}`}>
-          {humanPlayer.hand.map((card, idx) => {
+          {activeHandPlayer.hand.map((card, idx) => {
             const isPlayable = isSouthTurnToPlay && validCardIds.has(card.id);
             const dimmed = isSouthTurnToPlay && !isPlayable;
             const isSelected = selectedCardId === card.id && isPlayable;
             const isDragging = dragState?.cardId === card.id;
-            const centerIdx = (humanPlayer.hand.length - 1) / 2;
+            const centerIdx = (activeHandPlayer.hand.length - 1) / 2;
             const offset = idx - centerIdx;
             const fanRotate = offset * 0.9;
             const fanLift = Math.abs(offset) * 0.65;
@@ -1430,12 +1497,14 @@ function PlayerBadge({
   profile,
   isTurn,
   isBidder,
+  isDummy,
   highestBid,
 }: {
   player: { name: string; score: number; tricksWon: number; bid: number | null };
   profile?: CharacterProfile;
   isTurn: boolean;
   isBidder: boolean;
+  isDummy?: boolean;
   highestBid: number;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -1474,6 +1543,7 @@ function PlayerBadge({
         <div className="batak-player-identity">
           <span>{shortName}</span>
           {isBidder && <span className="bidder-chip">★{highestBid}</span>}
+          {isDummy && <span className="bidder-chip">AÇIK</span>}
         </div>
       </div>
       <div className="batak-player-sub">
