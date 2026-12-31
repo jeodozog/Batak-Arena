@@ -1,159 +1,127 @@
 import type { Card, Player, PlayerId, Suit, TrickPlay } from './types';
+import { SUITS } from './deck';
 
-/**
- * Eşli ihalede herkes pas geçerse ilk oyuncunun ihaleyi aldığı varsayılan değer.
- */
+export const PAIRED_MIN_BID = 8;
+export const SINGLE_MIN_BID = 5;
 export const PAIRED_NO_BID_FALLBACK = 7;
 
-/**
- * Masadaki mevcut elin (trick) o ana kadarki en güçlü hamlesini döndürür.
- * Koz varsa en yüksek koz kazanır; koz yoksa ilk atılan rengin (leadSuit) en yüksek kartı kazanır.
- */
-export function getWinningPlay(
-  trick: readonly TrickPlay[],
-  trumpSuit: Suit,
-): TrickPlay | null {
-  if (trick.length === 0) return null;
-
-  const leadSuit = trick[0].card.suit;
-  let winning = trick[0];
-
-  for (let i = 1; i < trick.length; i++) {
-    const candidate = trick[i];
-    const currentIsTrump = winning.card.suit === trumpSuit;
-    const candidateIsTrump = candidate.card.suit === trumpSuit;
-
-    if (candidateIsTrump && !currentIsTrump) {
-      // İlk kez koz çakıldı
-      winning = candidate;
-    } else if (candidateIsTrump && currentIsTrump) {
-      // İkisi de koz: yüksek olan kazanır
-      if (candidate.card.rank > winning.card.rank) {
-        winning = candidate;
-      }
-    } else if (!currentIsTrump && candidate.card.suit === leadSuit) {
-      // Koz yok: açılış renginin daha yüksek kartı kazanır
-      if (candidate.card.rank > winning.card.rank) {
-        winning = candidate;
-      }
-    }
-  }
-
-  return winning;
+export function getMinValidBid(
+  currentHighestBid: number,
+  baseMinBid = SINGLE_MIN_BID,
+): number {
+  if (currentHighestBid <= 0) return baseMinBid;
+  return Math.max(baseMinBid, currentHighestBid + 1);
 }
 
-/**
- * Elin kazanan oyuncu ID'sini döndürür.
- */
-export function getTrickWinner(
-  trick: readonly TrickPlay[],
-  trumpSuit: Suit,
-): PlayerId | null {
-  const winningPlay = getWinningPlay(trick, trumpSuit);
-  return winningPlay ? winningPlay.playerId : null;
+export function isValidBid(
+  amount: number,
+  currentHighestBid: number,
+  baseMinBid = SINGLE_MIN_BID,
+): boolean {
+  if (amount === 0) return true;
+  if (!Number.isInteger(amount)) return false;
+  const minBid = getMinValidBid(currentHighestBid, baseMinBid);
+  return amount >= minBid && amount <= 13;
 }
 
-/**
- * İhaleli Batak'ta oyuncunun elinden oynayabileceği GEÇERLİ kartları filtreler.
- * Açık el (dummy) sırasındayken `hand` parametresine açık elin kartları verilir.
- */
 export function getValidCards(
   hand: readonly Card[],
-  trick: readonly TrickPlay[],
-  trumpSuit: Suit,
+  currentTrick: readonly TrickPlay[],
+  trumpSuit: Suit | null,
   trumpBroken: boolean,
+  allowLeadTrumpWithoutBreak = false,
 ): Card[] {
   if (hand.length === 0) return [];
 
-  // 1) İlk kartı oynayan oyuncu
-  if (trick.length === 0) {
-    if (trumpBroken) return hand.slice();
-
-    const nonTrumps = hand.filter((c) => c.suit !== trumpSuit);
-    return nonTrumps.length > 0 ? nonTrumps : hand.slice();
+  // El açan oyuncu
+  if (currentTrick.length === 0) {
+    if (allowLeadTrumpWithoutBreak || trumpBroken || !trumpSuit) {
+      return hand.slice();
+    }
+    const nonTrump = hand.filter((c) => c.suit !== trumpSuit);
+    return nonTrump.length > 0 ? nonTrump : hand.slice();
   }
 
-  // 2) Sıradaki oyuncular
-  const leadSuit = trick[0].card.suit;
-  const currentWinning = getWinningPlay(trick, trumpSuit)!;
-  const isTrickTrumped =
-    leadSuit !== trumpSuit && currentWinning.card.suit === trumpSuit;
-
+  const leadSuit = currentTrick[0].card.suit;
   const sameSuitCards = hand.filter((c) => c.suit === leadSuit);
-
-  // a) Elde açılış rengi var
   if (sameSuitCards.length > 0) {
-    // Masaya henüz koz çakılmadıysa yükseltme zorunlu
-    if (!isTrickTrumped) {
-      const higherSameSuit = sameSuitCards.filter(
-        (c) => c.rank > currentWinning.card.rank,
-      );
-      if (higherSameSuit.length > 0) {
-        return higherSameSuit;
-      }
-    }
     return sameSuitCards;
   }
 
-  // b) Elde açılış rengi yok -> Koz var mı?
+  if (!trumpSuit) {
+    return hand.slice();
+  }
+
   const trumpCards = hand.filter((c) => c.suit === trumpSuit);
   if (trumpCards.length > 0) {
-    // Masada zaten koz varsa üstüne çakmak zorunlu
-    if (currentWinning.card.suit === trumpSuit) {
-      const higherTrumps = trumpCards.filter(
-        (c) => c.rank > currentWinning.card.rank,
-      );
-      if (higherTrumps.length > 0) {
-        return higherTrumps;
-      }
-    }
     return trumpCards;
   }
 
-  // c) Ne açılış rengi ne koz var -> serbest kart
   return hand.slice();
 }
 
-/**
- * Bir hamlenin geçerli olup olmadığını tek satırda kontrol eder.
- */
 export function isValidMove(
   card: Card,
   hand: readonly Card[],
-  trick: readonly TrickPlay[],
-  trumpSuit: Suit,
+  currentTrick: readonly TrickPlay[],
+  trumpSuit: Suit | null,
   trumpBroken: boolean,
+  allowLeadTrumpWithoutBreak = false,
 ): boolean {
-  const valid = getValidCards(hand, trick, trumpSuit, trumpBroken);
+  const valid = getValidCards(
+    hand,
+    currentTrick,
+    trumpSuit,
+    trumpBroken,
+    allowLeadTrumpWithoutBreak,
+  );
   return valid.some((c) => c.id === card.id);
 }
 
-/**
- * İhale turunda geçerli minimum teklif değerini döndürür.
- * Eşli ihalede ihaleye girmek için en az 8 söylenir; kimse teklif vermezse 7'ye düşer.
- */
-export function getMinValidBid(highestBid: number, baseMinBid = 8): number {
-  return highestBid === 0 ? baseMinBid : highestBid + 1;
+export function getTrickWinner(
+  trick: readonly TrickPlay[],
+  trumpSuit: Suit | null,
+): PlayerId | null {
+  if (trick.length === 0) return null;
+
+  const leadSuit = trick[0].card.suit;
+  let winningPlay = trick[0];
+
+  for (let i = 1; i < trick.length; i++) {
+    const candidate = trick[i];
+    const currentIsTrump = trumpSuit !== null && winningPlay.card.suit === trumpSuit;
+    const candidateIsTrump = trumpSuit !== null && candidate.card.suit === trumpSuit;
+
+    if (candidateIsTrump && !currentIsTrump) {
+      winningPlay = candidate;
+      continue;
+    }
+
+    if (currentIsTrump && !candidateIsTrump) {
+      continue;
+    }
+
+    if (candidate.card.suit === winningPlay.card.suit) {
+      if (candidate.card.rank > winningPlay.card.rank) {
+        winningPlay = candidate;
+      }
+    } else if (!currentIsTrump && candidate.card.suit === leadSuit) {
+      winningPlay = candidate;
+    }
+  }
+
+  return winningPlay.playerId;
 }
 
-/**
- * Bir oyuncunun verdiği teklifin (0 = pas) geçerli olup olmadığını kontrol eder.
- */
-export function isValidBid(
-  amount: number,
-  highestBid: number,
-  baseMinBid = 8,
-): boolean {
-  if (amount === 0) return true; // Pas her zaman geçerlidir
-  if (amount > 13) return false;
-  return amount >= getMinValidBid(highestBid, baseMinBid);
+export function getWinningPlay(
+  trick: readonly TrickPlay[],
+  trumpSuit: Suit | null,
+): TrickPlay | null {
+  const winnerId = getTrickWinner(trick, trumpSuit);
+  if (!winnerId) return null;
+  return trick.find((p) => p.playerId === winnerId) ?? null;
 }
 
-/**
- * Tur sonunda oyuncuların puan değişimini hesaplar.
- * - İhaleyi alan oyuncu: aldığı el >= ihale ise +aldığı el, alamazsa -ihale.
- * - Diğer oyuncular: aldıkları el kadar puan alır (0 alırsa -10 ceza opsiyonel).
- */
 export function calculateRoundScoreDelta(
   player: Player,
   highestBidderId: PlayerId,
@@ -161,10 +129,14 @@ export function calculateRoundScoreDelta(
   zeroTrickPenalty = false,
 ): number {
   if (player.id === highestBidderId) {
-    return player.tricksWon >= highestBid ? player.tricksWon : -highestBid;
+    return player.tricksWon >= highestBid ? highestBid : -highestBid;
   }
-  if (zeroTrickPenalty && player.tricksWon === 0) {
-    return -10;
+  if (player.tricksWon === 0 && zeroTrickPenalty) {
+    return -5;
   }
   return player.tricksWon;
+}
+
+export function getAllSuits(): readonly Suit[] {
+  return SUITS;
 }
