@@ -403,7 +403,6 @@ function App() {
   const activeHandPlayerId: PlayerId = isSouthControllingDummy ? 'north' : 'south';
   const activeHandPlayer = players[activeHandPlayerId];
 
-  // Açık elin kartları, koz seçimi sonrası tüm oyunculara (masa önünde) sürekli görünür.
   const exposedDummyPlayer = useMemo(() => {
     if (!dummyPlayerId || phase === 'bidding' || phase === 'trump_selection') {
       return null;
@@ -1064,38 +1063,62 @@ function App() {
 
       <main className="batak-main">
         <section className="batak-table batak-table-3d">
-          <PlayerBadge
-            player={players.north}
-            profile={getBotProfile('north')}
-            isTurn={
-              !isDealing &&
-              !pendingTrick &&
-              !isCollectingTrick &&
-              phase !== 'round_over' &&
-              phase !== 'match_over' &&
-              round.turnId === 'north'
-            }
-            isBidder={round.highestBidderId === 'north'}
-            isDummy={dummyPlayerId === 'north'}
-            highestBid={round.highestBid}
-          />
-
-          <div className="batak-middle-row">
+          <div className="batak-north-seat">
             <PlayerBadge
-              player={players.west}
-              profile={getBotProfile('west')}
+              player={players.north}
+              profile={getBotProfile('north')}
               isTurn={
                 !isDealing &&
                 !pendingTrick &&
                 !isCollectingTrick &&
                 phase !== 'round_over' &&
                 phase !== 'match_over' &&
-                round.turnId === 'west'
+                round.turnId === 'north'
               }
-              isBidder={round.highestBidderId === 'west'}
-              isDummy={dummyPlayerId === 'west'}
+              isBidder={round.highestBidderId === 'north'}
+              isDummy={dummyPlayerId === 'north'}
               highestBid={round.highestBid}
             />
+            {exposedDummyPlayer && dummyPlayerId === 'north' && (
+              <DummySeatHand
+                player={exposedDummyPlayer}
+                position="north"
+                canPlay={isSouthControllingDummy}
+                validCardIds={validCardIds}
+                trumpSuit={round.trumpSuit}
+                onPlayCard={playHumanCard}
+              />
+            )}
+          </div>
+
+          <div className="batak-middle-row">
+            <div className="batak-side-seat pos-west">
+              <PlayerBadge
+                player={players.west}
+                profile={getBotProfile('west')}
+                isTurn={
+                  !isDealing &&
+                  !pendingTrick &&
+                  !isCollectingTrick &&
+                  phase !== 'round_over' &&
+                  phase !== 'match_over' &&
+                  round.turnId === 'west'
+                }
+                isBidder={round.highestBidderId === 'west'}
+                isDummy={dummyPlayerId === 'west'}
+                highestBid={round.highestBid}
+              />
+              {exposedDummyPlayer && dummyPlayerId === 'west' && (
+                <DummySeatHand
+                  player={exposedDummyPlayer}
+                  position="west"
+                  canPlay={false}
+                  validCardIds={validCardIds}
+                  trumpSuit={round.trumpSuit}
+                  onPlayCard={playHumanCard}
+                />
+              )}
+            </div>
 
             <div
               className={`batak-trick-zone ${
@@ -1131,71 +1154,34 @@ function App() {
               })}
             </div>
 
-            <PlayerBadge
-              player={players.east}
-              profile={getBotProfile('east')}
-              isTurn={
-                !isDealing &&
-                !pendingTrick &&
-                !isCollectingTrick &&
-                phase !== 'round_over' &&
-                phase !== 'match_over' &&
-                round.turnId === 'east'
-              }
-              isBidder={round.highestBidderId === 'east'}
-              isDummy={dummyPlayerId === 'east'}
-              highestBid={round.highestBid}
-            />
-          </div>
-
-          {exposedDummyPlayer && (
-            <div className="batak-dummy-tray" aria-label="Açık El">
-              <div className="batak-dummy-tray-head">
-                <span>
-                  Açık El:{' '}
-                  <strong>
-                    {dummyPlayerId === 'south'
-                      ? user.username
-                      : players[dummyPlayerId!].name.split(' ')[0]}
-                  </strong>
-                </span>
-                <span>
-                  {isSouthControllingDummy
-                    ? 'Kontrol sende'
-                    : 'Masada açık'}
-                </span>
-              </div>
-              <div className="batak-dummy-cards">
-                {exposedDummyPlayer.hand.map((card) => {
-                  const canPlayFromDummy =
-                    isSouthControllingDummy &&
-                    validCardIds.has(card.id) &&
-                    !pendingTrick &&
-                    !isCollectingTrick;
-                  return (
-                    <button
-                      key={card.id}
-                      type="button"
-                      disabled={!canPlayFromDummy}
-                      onClick={() => {
-                        if (canPlayFromDummy) {
-                          playHumanCard(card.id);
-                        }
-                      }}
-                      className={`batak-dummy-card-btn ${
-                        canPlayFromDummy ? 'playable' : ''
-                      }`}
-                    >
-                      <CardFace
-                        card={card}
-                        isTrump={round.trumpSuit === card.suit}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="batak-side-seat pos-east">
+              <PlayerBadge
+                player={players.east}
+                profile={getBotProfile('east')}
+                isTurn={
+                  !isDealing &&
+                  !pendingTrick &&
+                  !isCollectingTrick &&
+                  phase !== 'round_over' &&
+                  phase !== 'match_over' &&
+                  round.turnId === 'east'
+                }
+                isBidder={round.highestBidderId === 'east'}
+                isDummy={dummyPlayerId === 'east'}
+                highestBid={round.highestBid}
+              />
+              {exposedDummyPlayer && dummyPlayerId === 'east' && (
+                <DummySeatHand
+                  player={exposedDummyPlayer}
+                  position="east"
+                  canPlay={false}
+                  validCardIds={validCardIds}
+                  trumpSuit={round.trumpSuit}
+                  onPlayCard={playHumanCard}
+                />
+              )}
             </div>
-          )}
+          </div>
 
           {!isDealing &&
             !pendingTrick &&
@@ -1551,6 +1537,55 @@ function App() {
   );
 }
 
+function DummySeatHand({
+  player,
+  position,
+  canPlay,
+  validCardIds,
+  trumpSuit,
+  onPlayCard,
+}: {
+  player: { hand: Card[]; name: string };
+  position: 'north' | 'west' | 'east' | 'south';
+  canPlay: boolean;
+  validCardIds: Set<string>;
+  trumpSuit: Suit | null;
+  onPlayCard: (cardId: string) => void;
+}) {
+  return (
+    <div
+      className={`batak-dummy-seat pos-${position} ${
+        canPlay ? 'controllable' : ''
+      }`}
+      aria-label={`${player.name} açık eli`}
+    >
+      {player.hand.map((card, idx) => {
+        const isPlayable = canPlay && validCardIds.has(card.id);
+        const center = (player.hand.length - 1) / 2;
+        const offset = idx - center;
+        return (
+          <button
+            key={card.id}
+            type="button"
+            disabled={!isPlayable}
+            onClick={() => isPlayable && onPlayCard(card.id)}
+            style={
+              {
+                '--dummy-rot': `${offset * 2.4}deg`,
+                '--dummy-shift': `${offset * 18}px`,
+                zIndex: idx + 1,
+              } as React.CSSProperties
+            }
+            className={`batak-dummy-card-btn ${isPlayable ? 'playable' : ''}`}
+          >
+            <CardFace card={card} isTrump={trumpSuit === card.suit} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function PlayerBadge({
   player,
   profile,
@@ -1580,7 +1615,9 @@ function PlayerBadge({
 
   return (
     <div
-      className={`batak-player portrait-badge ${isTurn ? 'active-turn' : ''}`}
+      className={`batak-player portrait-badge ${
+        isTurn ? 'active-turn' : ''
+      } ${isDummy ? 'compact-dummy' : ''}`}
       style={profile ? { borderColor: `${profile.accent}77` } : undefined}
     >
       <div className="batak-player-top">
