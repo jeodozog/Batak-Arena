@@ -199,10 +199,17 @@ export function chooseBotCard(
   playedCardsHistory: readonly Card[],
   trumpBroken: boolean,
   rng: () => number = Math.random,
+  allowLeadTrumpWithoutBreak = false,
 ): Card {
   const trumpSuit = state.round.trumpSuit ?? 'spades';
   const trick = state.round.currentTrick;
-  const validCards = getValidCards(player.hand, trick, trumpSuit, trumpBroken);
+  const validCards = getValidCards(
+    player.hand,
+    trick,
+    trumpSuit,
+    trumpBroken,
+    allowLeadTrumpWithoutBreak,
+  );
 
   if (validCards.length === 1) {
     return validCards[0];
