@@ -5,6 +5,13 @@ import { createMatch, type EngineState } from './state';
 import { choosePairedBotCard, getPartnerId } from './partnerBot';
 import { getDummyPlayerId } from './partnerDummy';
 
+export interface TeamBidSummary {
+  team: 'ns' | 'ew';
+  label: string;
+  tricks: number;
+  target: number;
+}
+
 export function createMatchForMode(
   mode: GameModeType,
   targetScore: number,
@@ -47,6 +54,33 @@ export function getTeamScores(
   return {
     ns: (scores.south ?? 0) + (scores.north ?? 0),
     ew: (scores.west ?? 0) + (scores.east ?? 0),
+  };
+}
+
+export function getTeamTricks(
+  players: Record<PlayerId, Player>,
+): { ns: number; ew: number } {
+  return {
+    ns: (players.south?.tricksWon ?? 0) + (players.north?.tricksWon ?? 0),
+    ew: (players.west?.tricksWon ?? 0) + (players.east?.tricksWon ?? 0),
+  };
+}
+
+export function getBidderTeamSummary(
+  players: Record<PlayerId, Player>,
+  highestBidderId: PlayerId | null,
+  highestBid: number,
+): TeamBidSummary | null {
+  if (!highestBidderId) return null;
+
+  const isNs = highestBidderId === 'south' || highestBidderId === 'north';
+  const teamTricks = getTeamTricks(players);
+
+  return {
+    team: isNs ? 'ns' : 'ew',
+    label: isNs ? 'Sen + Kuzey' : 'Doğu + Batı',
+    tricks: isNs ? teamTricks.ns : teamTricks.ew,
+    target: highestBid,
   };
 }
 
