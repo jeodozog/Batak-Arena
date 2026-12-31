@@ -1564,18 +1564,10 @@ function App() {
               )}
             </span>
           </span>
-          {isSouthDummy ? (
+          {isSouthDummy && (
             <span className="batak-hand-hint">
               Ortağın ihaleyi aldı; elin açık
             </span>
-          ) : (
-            isSouthTurnToPlay && (
-              <span className="batak-hand-hint">
-                {selectedCardId
-                  ? 'Atmak için tekrar dokun veya yukarı çek'
-                  : 'Yukarı çek veya 2x dokun'}
-              </span>
-            )
           )}
         </div>
 
