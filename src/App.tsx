@@ -14,6 +14,7 @@ import {
   type EngineState,
 } from './engine/state';
 import {
+  calculatePairedTeamDeltas,
   createMatchForMode,
   getBidderTeamSummary,
   getTeamScores,
@@ -914,17 +915,21 @@ function App() {
     ? getBidderTeamSummary(players, round.highestBidderId, round.highestBid)
     : null;
 
+  const pairedTeamDeltas = useMemo(() => {
+    if (!isPairedAuction || !round.highestBidderId) return null;
+    return calculatePairedTeamDeltas(
+      players,
+      round.highestBidderId,
+      round.highestBid,
+    );
+  }, [isPairedAuction, players, round.highestBidderId, round.highestBid]);
+
   const pairedContractStatus = useMemo(() => {
     if (!isPairedAuction || !bidderTeamSummary) return null;
 
-    const bidderDelta =
-      lastRoundDeltas?.[round.highestBidderId ?? 'south'] ?? null;
-
-    if (
-      bidderDelta !== null &&
-      (phase === 'round_over' || phase === 'match_over')
-    ) {
-      const succeeded = bidderDelta >= 0;
+    const isRoundEnded = phase === 'round_over' || phase === 'match_over';
+    if (isRoundEnded && pairedTeamDeltas) {
+      const succeeded = pairedTeamDeltas.bidderSucceeded;
       return {
         team: bidderTeamSummary.team,
         label: bidderTeamSummary.label,
@@ -947,26 +952,18 @@ function App() {
       badgeText: `Hedef ${bidderTeamSummary.target}`,
       tone: 'neutral',
     } as const;
-  }, [
-    isPairedAuction,
-    bidderTeamSummary,
-    lastRoundDeltas,
-    round.highestBidderId,
-    phase,
-  ]);
+  }, [isPairedAuction, bidderTeamSummary, pairedTeamDeltas, phase]);
 
   const pairedMatchWinnerLabel = useMemo(() => {
     if (!isPairedAuction || phase !== 'match_over') return null;
-    const nsName = `${user?.username ?? 'Sen'} + ${players.north.name.split(' ')[0]}`;
-    const ewName = `${players.west.name.split(' ')[0]} + ${players.east.name.split(' ')[0]}`;
     if (teamScores.ns === teamScores.ew) {
       return `Berabere (${teamScores.ns} - ${teamScores.ew})`;
     }
     if (teamScores.ns > teamScores.ew) {
-      return `Kazanan: ${nsName} (${teamScores.ns} - ${teamScores.ew})`;
+      return `Kazanan: Kuzey + Güney (${teamScores.ns} - ${teamScores.ew})`;
     }
-    return `Kazanan: ${ewName} (${teamScores.ew} - ${teamScores.ns})`;
-  }, [isPairedAuction, phase, user?.username, players, teamScores]);
+    return `Kazanan: Doğu + Batı (${teamScores.ew} - ${teamScores.ns})`;
+  }, [isPairedAuction, phase, teamScores]);
 
   if (screen === 'auth' || !user) {
     return (
@@ -1334,31 +1331,27 @@ function App() {
                   </div>
                 )}
 
-                {lastRoundDeltas && (
+                {isPairedAuction && pairedTeamDeltas ? (
                   <div className="batak-deltas">
-                    {isPairedAuction ? (
-                      <>
-                        <span>
-                          {players.south.name.split(' ')[0]} +{' '}
-                          {players.north.name.split(' ')[0]}: Toplam {teamTricks.ns}{' '}
-                          el (
-                          {lastRoundDeltas.south >= 0
-                            ? `+${lastRoundDeltas.south}`
-                            : lastRoundDeltas.south}
-                          )
-                        </span>
-                        <span>
-                          {players.west.name.split(' ')[0]} +{' '}
-                          {players.east.name.split(' ')[0]}: Toplam {teamTricks.ew}{' '}
-                          el (
-                          {lastRoundDeltas.west >= 0
-                            ? `+${lastRoundDeltas.west}`
-                            : lastRoundDeltas.west}
-                          )
-                        </span>
-                      </>
-                    ) : (
-                      PLAYER_ORDER.map((id) => {
+                    <span>
+                      Kuzey + Güney: {teamTricks.ns} el (
+                      {pairedTeamDeltas.ns >= 0
+                        ? `+${pairedTeamDeltas.ns}`
+                        : pairedTeamDeltas.ns}
+                      )
+                    </span>
+                    <span>
+                      Doğu + Batı: {teamTricks.ew} el (
+                      {pairedTeamDeltas.ew >= 0
+                        ? `+${pairedTeamDeltas.ew}`
+                        : pairedTeamDeltas.ew}
+                      )
+                    </span>
+                  </div>
+                ) : (
+                  lastRoundDeltas && (
+                    <div className="batak-deltas">
+                      {PLAYER_ORDER.map((id) => {
                         const d = lastRoundDeltas[id];
                         return (
                           <span key={id}>
@@ -1366,9 +1359,9 @@ function App() {
                             {d >= 0 ? `+${d}` : d}
                           </span>
                         );
-                      })
-                    )}
-                  </div>
+                      })}
+                    </div>
+                  )
                 )}
               </div>
 
@@ -1410,36 +1403,6 @@ function App() {
               </button>
             </div>
 
-            {isPairedAuction && (
-              <div className="batak-stats-grid">
-                <div>
-                  <span>
-                    {user.username} + {players.north.name.split(' ')[0]}
-                  </span>
-                  <strong>
-                    {teamScores.ns} ({teamTricks.ns} el)
-                  </strong>
-                </div>
-                <div>
-                  <span>
-                    {players.west.name.split(' ')[0]} +{' '}
-                    {players.east.name.split(' ')[0]}
-                  </span>
-                  <strong>
-                    {teamScores.ew} ({teamTricks.ew} el)
-                  </strong>
-                </div>
-                <div>
-                  <span>İhale Hedefi</span>
-                  <strong>
-                    {bidderTeamSummary
-                      ? `${bidderTeamSummary.label}: ${bidderTeamSummary.target}`
-                      : '-'}
-                  </strong>
-                </div>
-              </div>
-            )}
-
             <table>
               <thead>
                 <tr>
@@ -1454,7 +1417,7 @@ function App() {
                   <>
                     <tr>
                       <td>
-                        {user.username} + {players.north.name.split(' ')[0]}
+                        Kuzey + Güney
                         {pairedContractStatus?.team === 'ns' && (
                           <span className={`contract-badge is-${pairedContractStatus.tone}`}>
                             ★ {pairedContractStatus.badgeText}
@@ -1471,8 +1434,7 @@ function App() {
                     </tr>
                     <tr>
                       <td>
-                        {players.west.name.split(' ')[0]} +{' '}
-                        {players.east.name.split(' ')[0]}
+                        Doğu + Batı
                         {pairedContractStatus?.team === 'ew' && (
                           <span className={`contract-badge is-${pairedContractStatus.tone}`}>
                             ★ {pairedContractStatus.badgeText}
