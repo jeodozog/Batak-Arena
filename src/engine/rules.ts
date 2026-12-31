@@ -5,6 +5,13 @@ export const PAIRED_MIN_BID = 8;
 export const SINGLE_MIN_BID = 5;
 export const PAIRED_NO_BID_FALLBACK = 7;
 
+export interface RuleOptions {
+  /** El rengi bittiğinde elde koz varsa koz atma zorunluluğu (varsayılan: true) */
+  requireTrumpWhenVoid?: boolean;
+  /** Aynı renkte veya kozda masadaki kazananı geçme zorunluluğu (varsayılan: true) */
+  enforceOvertake?: boolean;
+}
+
 export function getMinValidBid(
   currentHighestBid: number,
   baseMinBid = SINGLE_MIN_BID,
@@ -24,9 +31,6 @@ export function isValidBid(
   return amount >= minBid && amount <= 13;
 }
 
-/**
- * Masada şu an kazanan kartı döndürür.
- */
 export function getCurrentWinningPlay(
   currentTrick: readonly TrickPlay[],
   trumpSuit: Suit | null,
@@ -40,8 +44,12 @@ export function getValidCards(
   trumpSuit: Suit | null,
   trumpBroken: boolean,
   allowLeadTrumpWithoutBreak = false,
+  options: RuleOptions = {},
 ): Card[] {
   if (hand.length === 0) return [];
+
+  const requireTrumpWhenVoid = options.requireTrumpWhenVoid ?? true;
+  const enforceOvertake = options.enforceOvertake ?? true;
 
   // El açan oyuncu
   if (currentTrick.length === 0) {
@@ -56,9 +64,9 @@ export function getValidCards(
   const currentWinner = getWinningPlay(currentTrick, trumpSuit);
   const sameSuitCards = hand.filter((c) => c.suit === leadSuit);
 
-  // 1) El rengi (leadSuit) varsa: imkân varsa masadaki kazananı geçmek zorunlu
+  // 1) El rengi elde varsa: renk uymak zorunlu; imkân varsa üstüne çık
   if (sameSuitCards.length > 0) {
-    if (currentWinner && currentWinner.card.suit === leadSuit) {
+    if (enforceOvertake && currentWinner && currentWinner.card.suit === leadSuit) {
       const higherSameSuit = sameSuitCards.filter(
         (c) => c.rank > currentWinner.card.rank,
       );
@@ -74,9 +82,9 @@ export function getValidCards(
   }
 
   const trumpCards = hand.filter((c) => c.suit === trumpSuit);
-  if (trumpCards.length > 0) {
-    // 2) El rengi yok ve koz varsa: masada zaten koz varsa üstüne çıkmak zorunlu
-    if (currentWinner && currentWinner.card.suit === trumpSuit) {
+  if (trumpCards.length > 0 && requireTrumpWhenVoid) {
+    // 2) El rengi bitti ve çakma zorunlu: masada koz varsa üstüne çık
+    if (enforceOvertake && currentWinner && currentWinner.card.suit === trumpSuit) {
       const higherTrumps = trumpCards.filter(
         (c) => c.rank > currentWinner.card.rank,
       );
@@ -97,6 +105,7 @@ export function isValidMove(
   trumpSuit: Suit | null,
   trumpBroken: boolean,
   allowLeadTrumpWithoutBreak = false,
+  options: RuleOptions = {},
 ): boolean {
   const valid = getValidCards(
     hand,
@@ -104,6 +113,7 @@ export function isValidMove(
     trumpSuit,
     trumpBroken,
     allowLeadTrumpWithoutBreak,
+    options,
   );
   return valid.some((c) => c.id === card.id);
 }
